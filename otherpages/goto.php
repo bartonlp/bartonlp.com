@@ -4,8 +4,8 @@
 // This is a proxy for the gitHub and others. It takes the query string and logs both counter2 and
 // tracker info and then redirects to the query string.
   
-$_site = require_once(getenv("SITELOADNAME"));
-require_once(SITECLASS_DIR . '/defines.php'); // Get TRACKER constants.
+$_site = require_once getenv("SITELOADNAME");
+ErrorClass::setDevelopment(true);
 
 // These override anything in mysitemap.json.
 
@@ -25,7 +25,8 @@ if($_POST['page'] == 'finger') {
 
   $java = TRACKER_GOTO;
 
-  error_log("goto.php visitor=$visitor");
+  //error_log("goto.php visitor=$visitor");
+  
   if($visitor) { // This could be a finger or '' if a bot.
     if($S->isBot) {
       $java |= TRACKER_BOT;
@@ -33,10 +34,21 @@ if($_POST['page'] == 'finger') {
     $visitor = $visitor ?? "BOT";
   } 
 
-  $S->sql("insert into $S->masterdb.tracker (site, page, finger, ip, agent, isJavaScript, starttime, lasttime) ".
-          "values('$S->siteName', '$tracker', '$visitor', '$ip', '$agent', $java, now(), now())");
+  $sql = "insert into $S->masterdb.tracker (site, page, finger, ip, agent, isJavaScript, starttime) ".
+         "values(:name, :page, :finger, :ip, :agent, :java, now())";
 
-  error_log("GOTO-$err: siteName: $S->siteName, trackerSite: $tracker, finger: $visitor, isJavaScript: " . dechex($java) . ", ip: $ip, query: $query, agent: $agent");
+  $params = [
+             ":name"=>$S->siteName,
+             ":page"=>$tracker,
+             ":finger"=>$visitor,
+             ":ip"=>$ip,
+             ":java"=>$java,
+            ];
+  
+  $S->sql($sql, $params);
+  
+  error_log("GOTO-$err: ip=$ip, site=$S->siteName, trackerSite=$tracker, finger=$visitor, ".
+            "isJavaScript=" . dechex($java) . ", query=$query, agent=$agent, line=". __LINE__);
   echo "OK";
   exit();
 }
@@ -44,6 +56,8 @@ if($_POST['page'] == 'finger') {
 // Check if secret code is set.
 
 function checkUser($S) {
+  global $params;
+  
   $query = $_SERVER['QUERY_STRING'];
   $query = preg_replace("~blp=ingrid&~", '', $query, -1, $c); // limit = -1 (no limit), $c is the count of replacements
   //$c = null; // For testing
@@ -52,9 +66,20 @@ function checkUser($S) {
   if(!$c) { // $c is not 1
     $java = TRACKER_GOTO | TRACKER_GOAWAY;
     
-    $S->sql("insert into $S->masterdb.tracker (site, page, ip, agent, referer, isJavaScript, error, starttime, lasttime) ".
-            "values('$S->siteName', '$S->self', '$S->ip', '$S->agent', '$query', $java, 'Incorece secret', now(), now())");
+    $sql = "insert into $S->masterdb.tracker (site, page, ip, agent, referer, isJavaScript, error, starttime) ".
+           "values(:site, :page, :ip, :agent, :query, :java, 'Incorece secret', now())";
 
+    $params = [
+               ":site"=>$S->siteName,
+               ":page"=>$S->self,
+               ":ip"=>$S->ip,
+               ":agent"=>$S->agent,
+               ":referer"=>$query,
+               ":java"=>$java,
+              ];
+
+    $S->sql($sql, $params);
+    
     $msg = "<h1>Go to our <a href='https://www.bartonphillips.com'>Home Page</a> or just Go Way.</h1>";
     $err = "GoAway";
     error_log("goto.php $S->siteName: ip=$S->ip secret blp string incorrect, query=$query");
@@ -68,11 +93,11 @@ function checkUser($S) {
 [$query, $msg, $err] = checkUser($S);
 
 $query = substr($query, 0, 254); // Make sure it is only 254 character long
-$query = $S->escape($query); // Make sure there are no ' etc.
+$query = escapeapos($query); // Make sure there are no ' etc.
 
 // Because 'count' and 'noTrack' SiteClass does not count. We do the counting for
-// counter, counter2 and tracker here.
-// The 'site' in counter and counter2 will have Proxy added to the $S->siteName.
+// counter and tracker here.
+// The 'site' in counter will have Proxy added to the $S->siteName.
 
 $site = $S->siteName . "Proxy"; // Add Proxy to the site name.
 
@@ -80,13 +105,16 @@ $site = $S->siteName . "Proxy"; // Add Proxy to the site name.
 
 $trackersite = substr($_SERVER['REQUEST_URI'], 0, 250); // This is the site that called this.
 
-$S->sql("insert into $S->masterdb.counter2 (site, date, filename, `real`, bots, lasttime) ".
-          "values('$site', now(), '$trackersite', $real, $bot, now()) ".
-          "on duplicate key update `real`=`real`+$real, bots=bots+$bot, lasttime=now()");
+$sql = "insert into $S->masterdb.counter (filename, site, count, realcnt, lasttime) ".
+       "values(:filename, :site, 1, $bot, now()) ".
+       "on duplicate key update count=count+1, realcnt=realcnt+$real, lasttime=now()";
 
-$S->sql("insert into $S->masterdb.counter (filename, site, count, realcnt, lasttime) ".
-          "values('$trackersite', '$site', 1, $bot, now()) ".
-          "on duplicate key update count=count+1, realcnt=realcnt+$real, lasttime=now()");
+$params = [
+           ":filename"=>$trackersite,
+           ":site"=>$site,
+          ];
+
+$S->sql($sql, $params);
 
 $agent = $S->agent;
 $ip = $S->ip;

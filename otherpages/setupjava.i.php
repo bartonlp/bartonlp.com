@@ -1,11 +1,12 @@
 <?php
+// BLP 2025-04-04 - added the new robots data.
 // BLP 2023-10-18 - this does the javascript setup for webstats.php, findip.php and anything else
 // that needs these values.
 
 // This should not be called from a browser.
 // $S must already by instantiated
 
-if(!class_exists("Database")) header("location: https://bartonlp.com/otherpages/NotAuthorized.php");
+if(!class_exists("dbPdo")) header("location: https://bartonlp.com/otherpages/NotAuthorized.php");
 
 // ********************************************
 // BLP 2023-10-17 - START Set up the JavaScript
@@ -21,7 +22,23 @@ $mask = TRACKER_BOT | TRACKER_NORMAL | TRACKER_NOSCRIPT | TRACKER_CSS | TRACKER_
 $robots = BOTS_ROBOTS;
 $sitemap = BOTS_SITEMAP;
 $siteclass = BOTS_SITECLASS;
-$zero = BOTS_CRON_ZERO;
+$cronchecktracker = BOTS_CRON_CHECKTRACKER;
+$zbot = BOTS_ZBOT;
+$goodbot = BOTS_GOODBOT;
+$counted = BOTS_COUNTED;
+$match = BOTS_MATCH;
+$noagent = BOTS_NOAGENT;
+$vischange = BOTS_VISIBILITYCHANGE;
+$pagehide = BOTS_PAGEHIDE;
+$beforeunload = BOTS_BEFOREUNLOAD;
+$unload = BOTS_UNLOAD;
+$cronchvis = BOTS_CRON_CHECKVISIBILITY;
+$hasinteraction = BOTS_HAS_INTERACTION;
+$hasdifftime = BOTS_HAS_DIFFTIME;
+$hasfinger = BOTS_HAS_FINGER;
+$ismefalse = BOTS_ISMEFALSE;
+$botsforce = BOTS_FORCE;
+$botsbot = BOTS_BOT;
 
 $start = TRACKER_START;
 $load = TRACKER_LOAD;
@@ -37,7 +54,7 @@ $css = TRACKER_CSS;
 $me = TRACKER_ME;
 $goto = TRACKER_GOTO; // Proxy
 $goaway = TRACKER_GOAWAY; // unusal tracker.
-$checktracker = CHECKTRACKER; // BLP 2023-10-20 - Added by checktracker2.php
+$checktracker = TRACKER_CHECKTRACKER; // BLP 2023-10-20 - Added by checktracker2.php
 $checkvischange = TRACKER_ADDED; // BLP 2025-03-08 - Added by checkvischange.php
 $trackerRobots = TRACKER_ROBOTS; // BLP 2025-01-11 - new
 $trackerSitemap = TRACKER_SITEMAP; // BLP 2025-01-11 -
@@ -49,7 +66,15 @@ $S->h_inlineScript = <<<EOF
 const myIp = $myIp1;
 const homeIp = $homeIp1;
 const mask = $mask;
-const robots = {"$robots": "Robots", "$siteclass": "BOT", "$sitemap": "Sitemap", "$zero": "Zero"};
+const robots = {
+  "$robots": "Robots", "$sitemap": "Sitemap", "$siteclass": "Siteclass", "$cronchecktracker": "CronZero",
+  "$zbot": "ZBot", "$goodbot": "Goodbot", "$counted": "Counted", "$match": "Match", "$noagent": "NoAgent",
+  "$vischange": "VisChange", "$pagehide": "PageHide", "$beforeunload": "BeforeUnload",
+  "$unload": "Unload", "$cronchvis": "CronVischange", "$hasinteraction": "HasInteraction",
+  "$hasdifftime": "HasDifftime", "$hasfinger": "HasFinger", "$ismefalse": "IsMeFalse",
+  "$botsforce": "BotsForced", "$botsbot": "BOT"
+};
+
 const tracker = {
   "$start": "Start", "$load": "Load", "$normal": "Normal", "$noscript": "NoScript",
   "$bvisibilitychange": "VisChange", "$checkvischange" : "VIS_EXIT", "$bpagehide": "PageHide", "$bunload": "Unload", "$bbeforeunload": "BeforeUnload",

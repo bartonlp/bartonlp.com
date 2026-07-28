@@ -3,20 +3,20 @@
 // to /var/www/bartonlp.com/otherpages/aboutwebsite.php
   
 $_site = require_once(getenv("SITELOADNAME"));
-$S = new $_site->className($_site);
+$S = new SiteClass($_site);
+//vardump('S', $S);
 
 // check for subdomain. This doesn't need to be rigorous as we will Never have a multiple
 // subdomain like en.test.domain.com. At most we might have www. or mpc.
 
-$site = $_GET['site'];
 $webdomain = $_GET['domain'];
 
-if(empty($site) || empty($webdomain)) {
+if(empty($webdomain)) {
   $S->sql("insert into $S->masterdb.badplayer (ip, site, botAs, type, errno, errmsg, agent, created, lasttime) ".
-            "values('$S->ip', '$S->siteName', 'counted', 'ABOUTWEBSITE', '-202', 'No site or domain provided', '$S->agent', now(), now())");
+          "values('$S->ip', '$S->siteName', 'counted', 'ABOUTWEBSITE', '-202', ".
+          "'No site or domain provided', '$S->agent', now(), now())");
 
-  $tmp = "$site, $webdomain";
-  error_log("aboutwebsite.php NO_SITE_OR_WEBDOMAIN: ip=$S->ip, \$S->sitename='$S->siteName', site/webdomain=$tmp, agent=$S->agent");
+  error_log("aboutwebsite.php NO_SITE_OR_WEBDOMAIN: ip=$S->ip, \$S->webdomain='$S->domain'/*, agent=$S->agent");
 
   echo <<<EOF
 <!DOCTYPE html>
@@ -100,7 +100,9 @@ img[alt="Best viewed with Mozilla or any other browser"] {
 }
 EOF;
 
-[$top, $footer] = $S->getPageTopBottom();
+$S->aboutwebsite = '';
+
+[$top, $bottom] = $S->getPageTopBottom();
 
 echo <<<EOF
 $top
@@ -157,7 +159,6 @@ $top
     </a>
 	</p>
 </div>
-<p><a href="https://bartonphillips.net/webstats.php?blp=8653&site=$webdomain">Web Statistics for $site</a></p>
 </div>
-$footer
+$bottom
 EOF;

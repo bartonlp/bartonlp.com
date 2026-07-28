@@ -6,7 +6,7 @@
 // BLP 2023-10-03 - added crios to check for browser.
 // BLP 2023-09-18 - Removed the ftp stuff for BarotnphillipsOrg and Rpi and replaced it with
 // phpseclib3 to do ssh2.
-// I have placed my id_rsa private key in the /home/barton/www directory. This may not be completly
+// I have placed my id_rsa private key in the /var/www directory. This may not be completly
 // safe but it is probalby OK.
 
 $_site = require_once(getenv("SITELOADNAME"));
@@ -30,6 +30,7 @@ if($thisSite = $_GET['siteupdate']) {
   exit();
 }
 
+/*
 function goaway():void {
   global $_site, $S;
 
@@ -53,10 +54,11 @@ $footer
 EOF;
   exit();
 }
-  
+*/
+
 // POST from https://bartonphillips.net/analysis/{$site}-analysis.i.txt.
 // This uses the 'site' value to find another $site.
-
+/*
 if(isset($_POST['site'])) {
   if($_POST['blp'] != '8653') goaway();
   
@@ -126,6 +128,7 @@ EOF;
 }
 
 goaway();
+*/
 
 // BLP 2022-03-27 - New version of maketable.
 
@@ -133,7 +136,11 @@ function maketable2(string $sql, Database $S):array {
   $total = [];
   $counts = [];
   
-  $n = $S->sql($sql);
+  if(!$S->sql($sql)) {
+    error_log("analysis.php NO RECORDS: sql=$sql, line=". __LINE__);
+    return [0, 0, 0]; // Nothing.
+  }
+  
   $r = $S->getResult();
 
   // Look at the records from logagent. This is done two time first with ALL of the records and
@@ -143,9 +150,6 @@ function maketable2(string $sql, Database $S):array {
   // The logagent table should have everyone who came to out site.
 
   while([$agent, $count, $ip] = $S->fetchrow($r, 'num')) {
-    // Now check the bots table. SiteClass looks at each record and determins if it thinks this is
-    // a robot and if yes adds it to the bots table.
-
     $total['os'][0] += $count; // these are the total counts
     $total['browser'][0] += $count;
 
@@ -258,14 +262,13 @@ function maketable2(string $sql, Database $S):array {
           continue;
       }
        $counts['browser'][$name] += $count;
-       //echo ", name=$name<br>";
     } else {
       $counts['browser'][$name] += $count;
     }
     $total['browser'][1] += $count; // total for non-robots
   }
 
-  return [$total, $counts, $n];
+  return [$total, $counts];
 }
 
 // Main function to get analysis
@@ -297,7 +300,7 @@ function getAnalysis(Database $S, string $site='ALL'):void {
   
   $sql = "select agent, count, ip from $S->masterdb.logagent where ip not in($ips)$where1";
   
-  [$totals, $counts, $n[0]] = maketable2($sql, $S); // Uses $sql from above!
+  [$totals, $counts] = maketable2($sql, $S); // Uses $sql from above!
 
   // Now we get only 60 days worth of data.
   
@@ -314,15 +317,8 @@ function getAnalysis(Database $S, string $site='ALL'):void {
   $sql = "select agent, count, ip from $S->masterdb.logagent ".
          "where created >= current_date() - interval $days day and ip not in ($ips)$where1";
 
-  [$totals2, $counts2, $n[1]] = maketable2($sql, $S); // Uses $sql from above!
+  [$totals2, $counts2] = maketable2($sql, $S); // Uses $sql from above!
 
-
-//  vardump("totals", $totals);
-//  vardump("counts", $counts);
-//  vardump("totals2", $totals2);
-//  vardump("counts2", $counts2);
-//  vardump("n", $n);
-  
   // These two arrays will hold the html. The rows are added to ${$k} where $k is 'os' or 'browser'
   
   $os = [];
@@ -355,12 +351,23 @@ EOF;
   
   foreach($counts as $k=>$v) {
     // Take $v apart into $kk is name and $vv is count.
-    
-    foreach($v as $kk=>$vv) {
-      $percent = number_format($vv/($totals[$k][0])*100, 2); // Percent of count divided by totals (os or browser)
-      $percent2 = number_format($vv/($totals[$k][1])*100, 2);
-      $vv = number_format($vv, 0);
 
+    foreach($v as $kk=>$vv) {
+      // avoid divide by zero.
+
+      if(empty($totals[$k][0])) {
+        $percent = number_format(0, 2);
+      } else {
+        $percent = number_format($vv/($totals[$k][0])*100, 2); // Percent of count divided by totals (os or browser)
+      }
+      if(empty($totals[$k][1])) {
+        $percent2 = number_format(0, 2);
+      } else {
+        $percent2 = number_format($vv/($totals[$k][1])*100, 2);
+      }
+
+      $vv = number_format($vv, 0);
+ 
       // If this is ROBOT disregard the difference.
 
       if($kk == "ROBOT") {
@@ -377,8 +384,19 @@ EOF;
   
   foreach($counts2 as $k=>$v) {
     foreach($v as $kk=>$vv) {
-      $percent = number_format($vv/($totals2[$k][0])*100, 2);
-      $percent2 = number_format($vv/($totals2[$k][1])*100, 2);
+      // Fix div zero.
+      
+      if($totals[$k][0] == 0) {
+        $percent = number_format(0, 2);
+      } else {
+        $percent = number_format($vv/($totals2[$k][0])*100, 2);
+      }
+      if(empty($percent2)) {
+        $percent2 = number_format(0, 2);
+      } else {
+        $percent2 = number_format($vv/($totals2[$k][1])*100, 2);
+      }
+      
       $vv = number_format($vv, 0);
       if($kk == "ROBOT") {
         $percent2 = '';
@@ -395,26 +413,6 @@ EOF;
   $browser[0] .= "</tbody></table>";
   $browser[1] .= "</tbody></table>"; 
 
-  $form = <<<EOF
-<div id="siteanalysis">
-<form method="post" action="analysis.php">
-  Get Site: 
-  <select name='site'>
-    <option>Bartonphillips</option>
-    <option>BartonlpOrg</option>
-    <option>Tysonweb</option>
-    <option>Newbernzig</option>
-    <option>Bonnieburch</option>
-    <!--<option>Marathon</option>-->
-    <option>JT-lawnservice</option>
-    <option>ALL</option>
-  </select>
-  <input type="hidden" name="blp" value="8653">
-  <button type="submit" >Submit</button>
-</form>
-</div>
-EOF;
-  
   $creationDate = date("Y-m-d H:i:s T");
 
   // Make this function into a string so we can use it in the echo within {}
@@ -425,7 +423,6 @@ EOF;
   $analysis = <<<EOF
 <h2>Analysis Information for $site</h2>
 <p class="h-update">Last updated $creationDate.</p>
-$form
 <p>These tables show the number and percentage of Operating Systems and Browsers.<br>
 The Totals show the number of Records and Counts for the entire table and the last N days.<br>
 The two sets of tables give you an idea
@@ -436,12 +433,10 @@ of how the market is trending.</p>
 <thead>
   <tr>
     <th>
-      Total Records: {$number_format($n[0])}<br>
       From: $startDate<br>
       Total Count: {$number_format($totals['os'][0])}
     </th>
     <th>
-      Total Records: {$number_format($n[1])}<br>
       First Record: $sinceDate<br>
       Total Count: {$number_format($totals2['browser'][0])}
     </th>
@@ -488,7 +483,13 @@ EOF;
 
   if(file_put_contents("/var/www/bartonphillips.net/analysis/$site-analysis.i.txt", $analysis) === false) {
     $e = error_get_last();
-    debug("analysis $site: file_put_content('/var/www/bartonphillips.net/analysis/$site-analysis.i.txt') Failed err= ". print_r($e, true));
+    $err = getErrorConstantName($e['type'], 'E_', 'Core');
+    $errmsg = $e['message'];
+    $errfile = $e['file'];
+    $errline = $e['line'];
+    
+    debug("analysis $site: file_put_content('/var/www/bartonphillips.net/analysis/$site-analysis.i.txt') ".
+          "Failed err=$err, errmsg=$errmsg, errfile=$errfile, errline=$errline");
   }
 }
 

@@ -10,6 +10,8 @@ const DEBUG = false; // BLP 2023-10-17 - if true we do the debug_performanceObse
 const flags = {all: false, webmaster: false, bots: false, ip6: true};
 const ajaxurl = 'https://bartonlp.com/otherpages/webstats-ajax.php'; // URL for all ajax calls.
 
+var thedate; // This is defined in the webstate.php h_inlineScript.
+
 function removeAll() {
   $("#Overflow").remove();
   $("#FindBot").remove();
@@ -73,7 +75,7 @@ function hideIt(f) {
       break;
   }
   flags[f] = false;
-  let msg = "Show ";
+  const msg = "Show ";
   $("#"+ f).text(msg + f);
   calcAv();
   return;
@@ -94,51 +96,67 @@ function showIt(f) {
       break;
   }
   flags[f] = true;
-  let msg = "Hide ";
+  const msg = "Hide ";
   $("#"+ f).text(msg + f);
   calcAv();
   return;
 }
 
+function timeToSeconds(timeStr) {
+  const parts = timeStr.split(':').map(Number);
+  // Handle HH:MM:SS or MM:SS format
+  let seconds = 0;
+
+  if(parts.length === 3) {
+    seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  } else if(parts.length === 2) {
+    seconds = parts[0] * 60 + parts[1];
+  } else if(parts.length === 1) {
+    seconds = parts[0];
+  }
+
+  return seconds;
+}
+
+function secondsToTime(secs) {
+  const hours = Math.floor(secs / (3600)); 
+
+  const divisor_for_minutes = secs % (3600);
+  const minutes = Math.floor(divisor_for_minutes / 60);
+
+  const divisor_for_seconds = divisor_for_minutes % 60;
+  secs = Math.ceil(divisor_for_seconds);
+
+  return hours.pad()+":"+minutes.pad()+":"+secs.pad();
+}
+
 function calcAv() {
   // Calculate the average time spend using the NOT hidden elements
 
-  let av = 0, cnt = 0;
+  let secs = 0, cnt = 0;
 
-  $("#tracker tbody :not(:hidden) td:nth-child(8)").each(function(i, v) { // 8 is difftime
+  $("#tracker tbody :not(:hidden) .trk_difftime").each(function(i, v) {
     let t = $(this).text();
-    if(t == '' || t == 0 || (typeof t == 'undefined')) {
+    const seconds = timeToSeconds(t);
+    
+    if(seconds == '' || seconds == 0 || (typeof seconds == 'undefined')) {
       //console.log("t:", t);
       return true; // Continue, don't count blank
     }
 
-    //console.log("t", t);
-
-    let ar = t.match(/^(\d+):(\d{2}):(\d{2})$/);
-    //console.log("ar: " + ar + "t:", t);
-    t = parseInt(ar[1], 10) * 3600 + parseInt(ar[2],10) * 60 + parseInt(ar[3],10);
-
-    if(t > 7200) {
+    if(seconds > 7200) {
       //console.log("Don't count: " + t);
       return true; // Continue if over two hours 
     }
-    av += t;
-    ++cnt;      
+    cnt++;
+    secs += seconds;
   });
 
-  if(av) {
-    av = av/cnt; // Average
+  if(secs) {
+    secs = secs/cnt; // Average
   }
-  let hours = Math.floor(av / (3600)); 
-
-  let divisor_for_minutes = av % (3600);
-  let minutes = Math.floor(divisor_for_minutes / 60);
-
-  let divisor_for_seconds = divisor_for_minutes % 60;
-  let seconds = Math.ceil(divisor_for_seconds);
-
-  let tm = hours.pad()+":"+minutes.pad()+":"+seconds.pad();
-
+  const tm = secondsToTime(secs);
+  
   $("#average").html(tm);
 }
 
@@ -229,16 +247,25 @@ function dotracker() {
 }
 
 function ipaddress(e, self) {
-  if(e.ctrlKey) {
-    let msg;
+  const ip = $("span", self).text();
+  const bottom = $(self).offset()['top'] + $(self).height();
+  const pos = $(self).position();
+  const xpos = pos.left + $(self).width() + 10;
+  const ypos = pos.top;
+  const table = $(self).closest('table');
 
+  console.log("IP: "+ip);
+
+  if(e.ctrlKey) {
     const id = $(self).closest("table").attr('id');
     console.log("id: " + id);
 
     if(id == 'tracker') {
+      let msg;
+      
       if(flags.ip) {
         flags.ip = false;
-        $(".ip").removeClass("ip").hide();
+        //$(".ip").removeClass("ip").hide();
         for(let f in flags) {
           if(flags[f] == true) {
             $("."+f).show();
@@ -258,19 +285,8 @@ function ipaddress(e, self) {
         msg = "Show All ID";
       }
       $("#ip").text(msg);
-      return;
     }
-  }
-
-  let ip = $("span", self).text();
-  let pos = $(self).position();
-  let xpos = pos.left + $(self).width() + 10;
-  let ypos = pos.top;
-  let table = $(self).closest('table');
-
-  console.log("IP: "+ip);
-
-  if(e.type == "dblclick") {
+  } else if(e.shiftKey) {
     $.ajax(ajaxurl, {
       data: {page: 'curl', ip: ip},
       type: "post",
@@ -290,8 +306,6 @@ function ipaddress(e, self) {
       }
     });
   } else { // No alt.
-    let bottom = $(self).offset()['top'] + $(self).height();
-
     $.ajax(ajaxurl, {
       data: {page: 'findbot', ip: ip},
       type: "post",
@@ -320,8 +334,7 @@ function ipaddress(e, self) {
 
 function gettracker() {
   $.ajax(ajaxurl, {
-    //url: directory+'/webstats-ajax.php',
-    data: {page: 'gettracker', site: thesite, mask: mask, thedate: thedate}, // thesite is set in webstats via inlineScript
+    data: {page: 'gettracker', site: thesite, mask: mask, thedate: thedate}, // thedate is set in webstats via inlineScript
     type: 'post',
     success: function(data) {
       $("#trackerdiv").html(data);
@@ -331,7 +344,7 @@ function gettracker() {
 
       $("#tracker").parent().before("<div id='beforetracker'>Ctrl Click on the 'ip' items to <span id='ip'>Show Only ip</span>.<br>"+
                                     "Ctrl Click on the 'ip' to popup 'bots' information."+
-                                    "Dbl Click on the 'ip' items to <span class='red'>Show http://ipinfo.io info</span><br>"+
+                                    "Shift Click on the 'ip' items to <span class='red'>Show http://ipinfo.io info</span><br>"+
                                     "Click on 'page' or 'agent' items to see the full field, or scroll the fields if needed.<br>"+
                                     "Ctrl Click on the 'page' items to <span id='page'>Show Only page</span>.<br>"+
                                     "Click on the 'js' items to see human readable info.<br>"+
@@ -448,13 +461,8 @@ jQuery(document).ready(function($) {
   $("body").on("click", function(e) {
     removeAll();
   });
-  
-  $("#robots2 td:nth-of-type(4)").each(function() {
-    let botCode = $(this).text();
-    $(this).text(robots[botCode]);
-  });
-  
-  $("#logip, #logagent, #counter, #counter2, #robots, #robots2").tablesorter({
+
+  $("#logip, #logagent, #counter, #counter2, #robots").tablesorter({
     theme: 'blue',
     sortList: [[0][1]]
   });
@@ -501,13 +509,15 @@ jQuery(document).ready(function($) {
   
   $("#robots").parent().before("Double Click the 'agent' items to <span class='botsshowhide'>Show Only</span> Agent<br>" +
                       "Click the 'bots' items for human readable info.");
-  $("#robots2").parent().before("Double Click the 'agent' items to <span class='botsshowhide'>Show Only</span> Agent");
 
   // This is the agent fiels on both tables. If we double click it
   // toggles between showing all and showing only the one you double
   // clicked on.
   
-  $("#robots td:nth-child(2), #robots2 td:nth-child(2)").on("dblclick", function() {
+  //$("#robots td:nth-child(2), #robots2
+  //td:nth-child(2)").on("dblclick", function() {
+  
+  $(".bot_agent").on("dblclick", function() {
     let tr = $(this).closest('table').find('tr');
     let showhide = $(this).closest('table').prev().find('.botsshowhide');
 
@@ -531,7 +541,9 @@ jQuery(document).ready(function($) {
   // Looks for altKey and does http://ipinfo.io via curl to get info on
   // ip.
 
-  $("#logagent, #robots, #robots2").on("click", "td:first-child", function(e) {
+  // "td:first-child"
+  
+  $("#logagent").on("click", ".trk_ip", function(e) {
     ipaddress(e, this);
   });
 
@@ -539,35 +551,32 @@ jQuery(document).ready(function($) {
   // 'robots' in bots table. Tracker table is column 9 and bots table
   // is column 4
 
-  $("body").on("click", "#tracker td:nth-child(9), #robots td:nth-child(4)", function(e) {
+  $("body").on("click", ".trk_js, .trk_botAsBits, .bot_botAsBits", function(e) {
     let js = parseInt($(this).text(), 16),
-    h = '', ypos, xpos;
-    let human;
+    h = '', ypos, xpos,
+    human;
 
-    // Make it look like a hex. Then and it with 0x100 if it is true
-    // then make js 0x1..
-    
-    //if('0x'+js & 0x100) js='0x'+js;
-    
     let table = $(this).closest("table");
     let pos = $(this).position(); // get the top and left
-    
+
     // The td is in a tr which in in a tbody, so table is three
     // prents up.
 
-    if(table.attr("id") != 'tracker') {
-      // Robots (bots table)
-      
-      human = robots; // robots was set in webstats.php in the inlineScript.
-      
-      xpos = pos.left + $(this).width() + 17; // add the one border and one padding (15px) plus a mig.
-    } else {
-      // Tracker table.
-      
+    if($(this).hasClass('trk_js')) {
       human = tracker; // tracker was set in webstats.php in the inlineScript
-      
+      xpos = pos.left - 300;
+    } else if($(this).hasClass('trk_botAsBits')) {
+      human = robots; 
       xpos = pos.left - 300; // Push this to the left so it will render full size
+    } else if($(this).hasClass('bot_botAsBits')) {
+      human = robots;
+      xpos = pos.left + 150;
+    } else {
+      console.log("human:", human);
+      e.stopPropagation();
+      return;
     }
+    
     ypos = pos.top;
 
     console.log("human:", human);
@@ -578,19 +587,19 @@ jQuery(document).ready(function($) {
     removeAll();
 
     // Now append FindBot to the table.
-    
+
     table.append("<div id='FindBot' style='position: absolute; top: "+ypos+"px; left: "+xpos+"px; "+
                  "background-color: white; border: 5px solid black; "+
                  "padding: 10px;'>"+h+"</div>");
 
-    if(id == "tracker") {
+    if(table.attr('id') == "tracker") {
       // For tracker recalculate the xpos based on the size of the
       // FindBot item.
-      
+
       xpos = pos.left - ($("#FindBot").width() + 35); // we add the border and padding (30px) plus a mig.
       $("#FindBot").css("left", xpos + "px");
     }
-    
+
     e.stopPropagation();
   });
 
@@ -601,7 +610,7 @@ jQuery(document).ready(function($) {
   // If ctrl-click on page (cellIndex 1) shows only that page (toggle).
   // There is no ctrl-click for finger.  
   
-  $("body").on("click", "#tracker td:nth-of-type(2), #tracker td:nth-of-type(3), #tracker td:nth-of-type(4)", function(e) {
+  $("body").on("click", ".trk_page, .trk_finger, .trk_agent", function(e) {
     removeAll();
 
     // Ctrl-click on agent shows a new tab with the http

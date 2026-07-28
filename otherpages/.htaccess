@@ -1,4 +1,3 @@
-
 RewriteEngine on
 RewriteRule ^csstest-(.*)\.css$ tracker.php?id=$1&page=csstest [L,QSA]
 RewriteRule ^robots.txt$ robots.php [L,NC]

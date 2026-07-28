@@ -12,7 +12,7 @@
 
 //$DEBUG = true;
 
-// This function does a RAW mysqli insert (or what ever is in $sql) but it does not return anything.
+// This function does a RAW PDO insert (or what ever is in $sql) but it does not return anything.
 
 function insertPdo($sql):void {
   global $_site;
@@ -27,19 +27,29 @@ function insertPdo($sql):void {
     $host = "localhost";
   }
 
+  error_log("webstats insertPdo: sql=$sql, line=". __LINE__);
+
   // Get the password from our secret location. This is the same location for the server and my HP
   // and rpi.
 
   $p = require("/home/barton/database-password");
 
-  $pdo = new PDO("$engine:dbname=$database; host=$host; user=$user; password=$p");
-  $pdo->query($sql);
+  try {
+    $pdo = new PDO("$engine:dbname=$database; host=$host; user=$user; password=$p");
+    $pdo->query($sql);
+  } catch(Exception $e) {
+    $err = $e->getCode();
+    $errmsg = $e->getMessage();
+    error_log("webstats insertPdo: err=$err, errmsg=$errmsg, pdo=$pdo, sql=$sql, line=". __LINE__);
+    throw($e);
+  }
 }
+
 // Gather info in case of an error.
 
 $xsite = $_SERVER['HTTP_HOST'];
-$xagent = $_SERVER['HTTP_USER_AGENT'] ?? ''; // BLP 2022-01-28 -- CLI agent is NULL so make it blank ''
-$xref = $_SERVER['HTTP_REFERER'];
+$xagent = $_SERVER['HTTP_USER_AGENT'] ?? 'CLI'; // BLP 2022-01-28 -- CLI agent is NULL so make it 'CLI'
+//$xref = $_SERVER['HTTP_REFERER'];
 $xip = $_SERVER['REMOTE_ADDR'];
 $xpage = $_SERVER['PHP_SELF'];
 
@@ -55,7 +65,12 @@ if(isset($_POST['submit'])) {
 
 if($site = $_GET['site']) { // $_GET['site'] is the siteDomain from mysitemap.json
   $_site = require_once getenv("SITELOADNAME"); // Get the $_site for bartonlp.com/otherpages
-  //$_site = require_once "/var/www/site-class/includes/autoload.php";
+  
+  if(str_contains($site, "http")) { // BLP 2025-04-22 - 
+    error_log("webstat.php ERROR: xip=$xip, xsite=$xsite, 'site' should not have http, site=$site, REMOVED line=". __LINE__);
+    echo "<h1>Site should not have a html protical header</h1>";
+    $site = basename($site);
+  }
   
   $site = "/var/www/$site";
   
@@ -65,23 +80,27 @@ if($site = $_GET['site']) { // $_GET['site'] is the siteDomain from mysitemap.js
 
   $s = json_decode(stripComments(file_get_contents("$site/mysitemap.json")));
 
+  if(json_last_error() !== JSON_ERROR_NONE) {
+    error_log("webstats JSON " . json_last_error_msg() . ": xip=$xip, xsite=$xsite, line=". __LINE__);
+    echo "<h1>JSON decode error</h1><p>The webmaster has been notified and will look into it ASAP. Sorry for the inconvenience. Try again later</p>";
+    exit();
+  }
+
   $_site->siteName = $s->siteName; // Get the siteName
   $_site->memberTable = $s->memberTable; // and memberTable
 
   $specialDate = $_GET['date'];
-
-  $_site->noGeo = true; // Don't do geo.js
 } else {
   // $_GET['site'] not set. NO $site
   
-  error_log("webstats.php \$site empty: xip=$xip, xsite=$xsite, xpage=$xpage, sql=$sql, ref=$xref");
+  error_log("webstats.php \$site empty: xip=$xip, xsite=$xsite, xpage=$xpage, /*ref=$xref, */line=". __LINE__);
 
   // We do not have $S so we must use insertPdo() 
 
-  insertPdo("insert into barton.badplayer (ip, site, page, botAs, type, errno, errmsg, agent, created, lasttime) ".
-            "values('$xip', '$xsite', 'webstats', 'counted', 'NO_SITE', -200, 'NO site', '$xagent', now(), now())");
+  insertPdo("insert into barton.badplayer (ip, site, page, botAs, type, errno, errmsg, agent, created, lasttime) 
+            values('$xip', '$xsite', 'webstats', 'counted', 'NO_SITE', -200, 'NO site', '$xagent', now(), now())");
   
-  $errmsg = "(site empty line=". __LINE__ . ")";
+  $errmsg = "(site empty)";
   $error = true; // Set $error to true. It is checked below the check for 'blp'.
 }
 
@@ -89,21 +108,21 @@ if($site = $_GET['site']) { // $_GET['site'] is the siteDomain from mysitemap.js
 // The magic comes only from adminsites.php or aboutwebsite.php
 
 if($_GET['blp'] != '8653') {
-  error_log("webstats.php ERROR_NOT_IN_MYIP: ip=$xip, site=$xsite, xpage=$xpage, blp={$_GET['blp']}"); // BLP 2023-11-11 - 
+  error_log("webstats.php No secret: ip=$xip, site=$xsite, xpage=$xpage, blp={$_GET['blp']}, line=". __LINE__);
 
-  insertPdo("insert into barton.badplayer (ip, site, page, botAs, type, errno, errmsg, agent, created, lasttime) ".
-            "values('$xip', '$xsite', 'webstats', 'counted', 'ERROR_BLP', -300, 'sql=$sql', '$xagent', now(), now())");
+  insertPdo("insert into barton.badplayer (ip, site, page, botAs, type, errno, errmsg, agent, created, lasttime)
+            values('$xip', '$xsite', 'webstats', 'counted', 'ERROR_BLP', -300, 'NO secret', '$xagent', now(), now())");
     
-  $errmsg .= "(secret error line=". __LINE__ . ")"; 
+  $errmsg .= "(secret error)"; 
   $error = true;
 } 
 
-// If $error is ture output message and exit.
+// If $error is true output message and exit.
 
 if($error) {
-  echo "<h1>This Page is Restricted $errmsg;</h1>";
+  echo "<h1>This Page is Restricted $errmsg</h1>";
   $errmsg = "Page Restricted $errmsg";
-  error_log("webstats: xid=$xid, xsite=$xsite, xpage=$xpage, errmsg=$errmsg, line=". __LINE__);
+  error_log("webstats restricted exit: xip=$xip, xsite=$xsite, xpage=$xpage, errmsg=$errmsg, line=". __LINE__);
   exit();
 }
 
@@ -112,11 +131,13 @@ if($DEBUG) $hrStart = hrtime(true);
 // Wrap this in a try to see if the constructor fails
 
 try {
+  $_site->noGeo = true; // Don't do geo.js
+
   ErrorClass::setDevelopment(true);
   
   $S = new SiteClass($_site);
 
-  // BLP 2023-10-18 - This require sets up the constants needed by webstats.js.
+  // This require sets up the constants needed by webstats.js.
 
   require_once("/var/www/bartonlp.com/otherpages/setupjava.i.php");
 
@@ -124,23 +145,20 @@ try {
   // so this must be an addition ".=".
 
   $S->h_inlineScript .= <<<EOF
-
 var thedate = "$specialDate";
 EOF;
 } catch(Exception $e) {
   $errno = $e->getCode();
   $errmsg = $e->getMessage();
-  $sql = dbMySqli::$lastQuery;
-  error_log("webstat.php constructor FAILED: xip=$xip, xsite=$xsite, xsite=$site, xpage=$xpage, sql=$sql, ref=$xref, errno=$errno, errmsg=$errmsg");
 
-  // We do not have $S so we can't add this to the badplayer table.
-
-  $sql = substr($sql, 0, 254); // Truncate just in case.
+  error_log("webstat.php constructor FAILED: errno=$errno, errmsg=$errmsg,
+xip=$xip, xsite=$xsite, site=$site, xpage=$xpage, /*ref=$xref, */line=". __LINE__);
 
   // We do not have a $S so use the database name here and the x* items.
   
-  insertPdo("insert into barton.badplayer (ip, site, page, botAs, type, errno, errmsg, agent, created, lasttime) ".
-            "values('$xip', '$xsite', 'webstats', 'counted', 'CONSTRUCTOR_ERROR', -200, 'sql=$sql', '$xagent', now(), now())");
+  insertPdo("insert into barton.badplayer (ip, site, page, botAs, type, errno, errmsg, agent, created, lasttime)
+            values('$xip', '$xsite', 'webstats', 'counted', 'CONSTRUCTOR_ERROR',
+            $errno, '$errmsg', '$xagent', now(), now())");
   
   echo "<h1><i>This Page is Restricted (constructor FAILED).</i></h1>"; // These are all different so I can find them.
   exit();
@@ -150,19 +168,15 @@ EOF;
 // At this point I know that blp==8653
 
 if($S->isBot) {
-  error_log("webstats.php BOT_RESTRICTED: xip=$xip, xsite=$xsite, xpage=$xpage, blp={$_GET['blp']}, botAs=$S->botAs, line=" . __LINE__);
+  $hexBotAsBits = dechex($S->botAsBits);
+  error_log("webstats.php BOT_RESTRICTED: xip=$xip, xsite=$xsite, xpage=$xpage,
+blp={$_GET['blp']}, botAsBits=$hexBotAsBits, line=" . __LINE__);
+
   echo "<h1>This Page is Restricted (isBot)</h1>"; // These are all different so I can find them.
   exit();  
 }
 
-// BLP 2025-03-06 - newtblsort.css has been modified to not screw up my header.
-
-$S->link = <<<EOF
-  <link rel="stylesheet" href="https://bartonphillips.net/css/newtblsort.css">
-  <link rel="stylesheet" href="./css/webstats.css"> 
-EOF;
-
-// BLP 2025-03-06 - this is the most current tablesorter 2.32.0
+$S->cssLink = ["https://bartonphillips.net/css/newtblsort.css", "/otherpages/css/webstats.css"];
 
 $S->h_script = <<<EOF
 <script src="https://bartonphillips.net/tablesorter-master/dist/js/jquery.tablesorter.min.js"></script>
@@ -177,46 +191,41 @@ EOF;
 $S->b_script = <<<EOF
 <script src='https://bartonlp.com/otherpages/js/webstats.js'></script>
 <script src="https://bartonphillips.net/js/maps.js"></script>
-<!-- The gooble maps key is restricted to my websites. Therefore this is not a leaked secret -->  
 <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyA6GtUwyWp3wnFH1iNkvdO9EO6ClRr_pWo&loading=async&callback=initMap&v=weekly" async></script>
 EOF;
 
 $today = date("Y-m-d");
 
 // Get the fingerprints from the myfingerprints.php file.
-// BLP 2023-10-18 - because webstats.php runs from bartonlp.com/otherpages and does not need
-// symlinks, I can use a require_once here. In other places, like getcookie.php which do need to be
-// symlinked into the director (and server) I use getfinger.php also in bartonphillips.net.
 
 $myfingerprints = require_once "/var/www/bartonphillips.net/myfingerprints.php";
 
 $T = new dbTables($S); // My table class
 
-// BLP 2021-10-08 -- add geo
-
-function mygeofixup(&$row, &$rowdesc) {
-global $today, $myfingerprints;
-
-foreach($myfingerprints as $key=>$val) {
-  if($row['finger'] == $key) {
-    $row['finger'] .= "<span class='ME' style='color: red'> : $val</span>";
+$mygeofixup = function(&$cellStr, &$row) use ($today, $myfingerprints) {
+  foreach($myfingerprints as $key=>$val) {
+    if($row['finger'] == $key) {
+      $cellStr = preg_replace("~(<td class='geo_finger)'>~", "$1 ME' style='color: red'>", $cellStr);
+    }
   }
-}
 
-if(strpos($row['lasttime'], $today) === false) {
-  $row['lasttime'] = "<span class='OLD'>{$row['lasttime']}</span>";
-} else {
-  $row['lasttime'] = "<span class='TODAY'>{$row['lasttime']}</span>";
-}
-return false;
-}
+  if(strpos($row['lasttime'], $today) === false) {
+    $age = 'OLD';
+  } else {
+    $age = 'TODAY';
+  }
 
-$sql = "select lat, lon, finger, ip, created, lasttime from $S->masterdb.geo where site = '$S->siteName' order by lasttime desc";
-[$tbl] = $T->maketable($sql, ['callback'=>'mygeofixup', 'attr'=>['id'=>'mygeo', 'border'=>'1']]);
+  $cellStr = preg_replace("~(<td class='geo_lasttime)'>~", "$1 $age'>", $cellStr);
+};
+
+$sql = "select lat, lon, finger, ip, created, lasttime from $S->masterdb.geo
+        where site = '$S->siteName' order by lasttime desc";
+
+$tbl = $T->maketable($sql, ['callback'=>$mygeofixup, 'prefix'=>'geo_', 'attr'=>['id'=>'mygeo', 'border'=>'1']], true)[0];
 
 // BLP 2021-10-12 -- add geo logic
 $geotbl = <<<EOF
-<h2 id="table11">From table <i>geo</i></h2>
+<h2 id="table9">From table <i>geo</i></h2>
 <a href="#analysis-info">Next</a>
 <div id="geotable">
   <div id="outer">
@@ -230,30 +239,24 @@ $geotbl = <<<EOF
 </div>
 EOF;
 
-$geoTable = "<li><a href='#table11'>Goto Table: geo</a></li>";
+$geoTable = "<li><a href='#table9'>Goto Table: geo</a></li>";
 
 $S->title = "Web Statistics";
 
 $S->banner = "<h1>Web Stats For <b>$S->siteName</b></h1>";
 
-[$top, $footer] = $S->getPageTopBottom();
+[$top, $bottom] = $S->getPageTopBottom();
 
-function blphome(&$row, &$rowdesc) {
-  global $homeIp;
+$blpphone = function(&$cellStr, &$row) {
+  $home = ($row['myIp'] == '195.252.232.86') ? 'home' : 'inmyip';
 
-  $ip = $row['myIp'];
+  $cellStr = preg_replace("~(<td class='blp_myIp)'>~", "$1 $home'>", $cellStr);
+};
 
-  if($row['myIp'] == $homeIp) {
-    $row['myIp'] = "<span class='home'>$ip</span>";
-  } else {
-    $row['myIp'] = "<span class='inmyip'>$ip</span>";
-  }
-  return false;
-}
 
 $sql = "select myip as myIp, createtime as Created, lasttime as Last from $S->masterdb.myip order by lasttime";
 
-[$tbl] = $T->maketable($sql, array('callback'=>'blphome', 'attr'=>array('id'=>'blpid', 'border'=>'1')));
+$tbl = $T->maketable($sql, ['callback'=>$blpphone, 'prefix'=>'blp_', 'attr'=>['id'=>'blpid', 'border'=>'1']], true)[0];
   
 $creationDate = date("Y-m-d H:i:s T");
 
@@ -262,23 +265,23 @@ $page = <<<EOF
 <h2>From table <i>myip</i></h2>
 <p>These are the IP Addresses used by the Webmaster.<br>
 When these addresses appear in the other tables they are in
-<span style="color: black; background: lightgreen; padding: 0 5px;">BLACK</span> or <span style="color: white; background: green; padding: 0 5px;">WHITE</span> if my home IP.</p>
+<span style="color: black; background: lightgreen; padding: 0 5px;">BLACK</span>
+or <span style="color: white; background: green; padding: 0 5px;">WHITE</span> if my home IP.</p>
 $tbl
 EOF;
 
-function logagentCallback(&$row, &$desc) {
-  global $S;
+$logagentCallback = function($cellStr, &$row) {
+  $ip = escapeapos($row['IP']);
 
-  $ip = $S->escape($row['IP']);
+  $cellStr = preg_replace("~(<td class='log_IP'>)~", "$1<span>$ip</span><", $cellStr);
+};
 
-  $row['IP'] = "<span>$ip</span>";
-}
+$sql = "select ip as IP, agent as Agent, finger as Finger, count as Count, lasttime as LastTime
+       from $S->masterdb.logagent 
+       where site='$S->siteName' and lasttime >= current_date() order by lasttime desc";
 
-$sql = "select ip as IP, agent as Agent, finger as Finger, count as Count, lasttime as LastTime " .
-"from $S->masterdb.logagent ".
-"where site='$S->siteName' and lasttime >= current_date() order by lasttime desc";
-
-$tbl = $T->maketable($sql, array('callback'=>'logagentCallback', 'attr'=>array('id'=>"logagent", 'border'=>"1")))[0];
+$tbl = $T->maketable($sql, ['callback'=>$logagentCallback, 'perfix'=>'log_', 'attr'=>['id'=>"logagent", 'border'=>"1"]],
+                     true)[0];
 if(!$tbl) {
   $tbl = "<h3 class='noNewData'>No New Data Today</h2>";
 } else {
@@ -304,9 +307,9 @@ EOF;
 // In myUri.json "/ HOME" is bartonphillips.dyndns.org. I have added the DynDns updater to my
 // home computer's systemd so the IP address should always be the current IP at DynDns.
   
-$sql = "select filename as Page, realcnt as 'Real', (count-realcnt) as 'Bots', lasttime as LastTime ".
-"from $S->masterdb.counter ".
-"where site='$S->siteName' and lasttime>=current_date() order by lasttime desc";
+$sql = "select filename as Page, realcnt as 'Real', (count-realcnt) as 'Bots', lasttime as LastTime 
+       from $S->masterdb.counter
+       where site='$S->siteName' and lasttime>=current_date() order by lasttime desc";
 
 $tbl = <<<EOF
 <table id="counter" border="1">
@@ -343,27 +346,21 @@ EOF;
 /**** Start make daycount */
 // mask are the things that are done via AJAX.
 
-$mask = TRACKER_START | TRACKER_LOAD | TRACKER_TIMER | BEACON_VISIBILITYCHANGE | BEACON_PAGEHIDE | BEACON_UNLOAD | BEACON_BEFOREUNLOAD;
+$mask = TRACKER_START | TRACKER_LOAD | TRACKER_TIMER | BEACON_VISIBILITYCHANGE
+        | BEACON_PAGEHIDE | BEACON_UNLOAD | BEACON_BEFOREUNLOAD;
 
-$meIp = null;
-$ipAr = $S->myIp;
-
-foreach($ipAr as $v) {
-  $meIp .= "'$v',";
-}
-$meIp = rtrim($meIp, ',');
+$myIp = implode(",", preg_replace("~(\S+)~", "'$1'", $S->myIp));
 
 $real = $bots = $ajax = $countTot = 0; // Total accumulators.
 $strAr = [];
 
-/**** Start make daycount. */
-
-$S->sql("select date(lasttime) ".
-        "from $S->masterdb.tracker ".
-        "where starttime>=current_date() - interval 7 day ".
-        "and site='$S->siteName' and not isJavaScript & ". TRACKER_BOT . // 0x200
-        " and isJavaScript != ".  TRACKER_ZERO . // 0
-        " and ip not in($meIp) group by ip,date(lasttime)");
+$S->sql("select date(lasttime) 
+        from $S->masterdb.tracker 
+        where starttime>=current_date() - interval 7 day 
+        and site=? and not isJavaScript & ". TRACKER_BOT .
+        " and isJavaScript != ".  TRACKER_ZERO .
+        " and ip not in(?) group by ip,date(lasttime)",
+        [$S->siteName, $myIp]);
 
 // There should be ONE UNIQUE ip per row. So count them into the date.
 
@@ -381,10 +378,10 @@ for($i=0; $i<7; ++$i) {
 
   // Get the info for day number $i.
   
-  $sql = "select difftime, date(lasttime), id, ip, isJavaScript from $S->masterdb.tracker where site='$S->siteName' ".
-         "and ip not in($meIp) and date(lasttime)=current_date() - interval $i day order by ip desc";
+  $sql = "select difftime, date(lasttime), id, ip, isJavaScript from $S->masterdb.tracker where site=?
+         and ip not in(?) and date(lasttime)=current_date() - interval $i day order by ip desc";
   
-  $S->sql($sql);
+  $S->sql($sql, [$S->siteName, $myIp]);
 
   while([$diff, $d, $id, $ip, $java] = $S->fetchrow('num')) {
     $dd = $d; // NOTE: save $d in $dd because when $S->fetchrow('num') returns NULL all of the array items are zero.
@@ -453,42 +450,47 @@ EOF;
 <li><b>COUNT</b> is the sum of <b>REAL</b> and <b>BOTS</b>, the total number of accesses (HITS).
 <li><b>REAL</b> is the number of accesses that actually spent some time on our site (\$diff not empty).
 <li><b>BOTS</b> is the number of robots.
-<li><b>AJAX</b> is the number of accesses that came via <i>JavaScript</i> (via the 'tracker' table). This does not count <b>BOTS</b>.
+<li><b>AJAX</b> is the number of accesses that came via <i>JavaScript</i> (via the 'tracker' table).
+This does not count <b>BOTS</b>.
 <li><b>VISITORS</b> is the number of distinct IP addresses that are not <b>BOTS</b> (via the 'tracker' table <b>AJAX</b>).
 </ul>
 <p><b>AJAX</b> counts only non <b>BOTS</b> accesses (POST) from <i>JavaScript</i>. <b>Visitors</b>
- is the numbere of unique IP addresses that are not <b>BOTS</b>.</p>
+ is the number of unique IP addresses that are not <b>BOTS3</b>.</p>
 $tbl
 EOF;
 }
 
-$analysis = file_get_contents("/var/www/bartonphillips.net/analysis/$S->siteName-analysis.i.txt");
-
-if(!$analysis) {
+try {
+  $analysis = file_get_contents("/var/www/bartonphillips.net/analysis/$S->siteName-analysis.i.txt");
+} catch(Exception $e) {
   $errMsg = "<p>/var/www/bartonphillips.net/analysis/$S->siteName-analysis.i.txt: NOT FOUND</p>";
   $analysis = null;
-} else {
-  $analysisGoto = "<li><a href='#analysis-info'>Goto Analysis Info</a></li>";
-}            
+}
+
+$analysisGoto = "<li><a href='#analysis-info'>Goto Analysis Info</a></li>";
 
 $tracker = <<<EOF
 <div id='trackerdiv' class="scrolling">
 </div>
 EOF;
   
-function botsCallback(&$row, &$desc) {
-  global $S;
+$botsCallback = function(&$cellStr, &$row) {
+  $ip = escapeapos($row['ip']);
+  $cellStr = preg_replace_callback("~(<td class='bot_ip'>)~",
+                                   function($m) {
+    return "$m[1]<span class='bots-ip'>$ip</span>";
+  }, $cellStr);
+};
 
-  $ip = $S->escape($row['ip']);
+// 'site' is NOT a string but rather a bitmap. So for this to work I have to look up the siteName
+// and then use the return integer value to do 'like & $bitMapSite'.
+$bitMapSite = BOTS_SITEBITMAP[$S->siteName];
 
-  $row['ip'] = "<span class='bots-ip'>$ip</span>";
-}
-  
-$sql = "select ip, agent, count, hex(robots) as bots, site, creation_time as 'created', lasttime ".
-"from $S->masterdb.bots ".
-"where site like('%$S->siteName%') and lasttime >= current_date() and count !=0 order by lasttime desc";
+$sql = "select ip, agent, count, page, hex(robots) as botAsBits, site, created, lasttime 
+       from $S->masterdb.bots3 
+       where site & $bitMapSite and lasttime >= current_date() and count !=0 order by lasttime desc";
 
-$bots = $T->maketable($sql, array('callback'=>'botsCallback', 'attr'=>array('id'=>'robots', 'border'=>'1')))[0];
+$bots = $T->maketable($sql, ['callback'=>$botsCallback, 'prefix'=>'bot_', 'attr'=>['id'=>'robots', 'border'=>'1']], true)[0];
 
 $bots = <<<EOF
 <div class="scrolling">
@@ -496,31 +498,7 @@ $bots
 </div>
 EOF;
   
-function bots2Callback(&$row, &$desc) {
-  global $S;
-
-  $ip = $S->escape($row['ip']);
-
-  $row['ip'] = "<span class='bots2-ip'>$ip</span>";
-}
-
-// BLP 2021-10-10 -- remove site from select for everyone
-
-$sql = "select ip, agent, page, which, count from $S->masterdb.bots2 ".
-"where site='$S->siteName' and date >= current_date() order by lasttime desc";
-
-$bots2 = $T->maketable($sql, array('callback'=>'bots2Callback', 'attr'=>array('id'=>'robots2', 'border'=>'1')))[0];
-
-$bots2 = <<<EOF
-<div class="scrolling">
-$bots2
-</div>
-EOF;
-  
 $date = date("Y-m-d H:i:s T");
-
-// This form select uses siteDomain as the value and the siteName as the message.
-// These are all passed as just the domain without any protical prefix and we put /var/www/ in front of the doman.
 
 $form = <<<EOF
 <form action="webstats.php" method="post">
@@ -541,31 +519,7 @@ $form = <<<EOF
 </form>
 EOF;
 
-// BLP 2021-06-23 -- Only bartonphillips.com has a members table.
-
-if($S->siteName == "Bartonphillips") {
-  $sql = "select name, email, ip, finger, count, created, lasttime from bartonphillips.members";
-
-  $tbl = $T->maketable($sql, array('attr'=>array('id'=>'members', 'border'=>'1')))[0];
-
-  if($geotbl) {
-    $mTable = "<li><a href='#table10'>Goto Table: $S->memberTable</a></li>";
-    $botsnext = "<a href='#table10'>Next</a>";
-    $togeo = "<a href='#table11'>Next</a>";
-  } else {
-    $togeo = "<a href='#analysis-info'>Next</a>";
-  }
-  
-  $mtbl = <<<EOF
-<h2 id="table10">From table <i>$S->memberTable</i></h2>
-$togeo
-<div id="memberstable" class="scrolling">
-$tbl
-</div>
-EOF;
-} else {
-  $botsnext = $geotbl ? "<a href='#table11'>Next</a>" : "<a href='#analysis-info'>Next</a>";
-}
+$botsnext = "<a href='#table9'>Next</a>";
 
 if($DEBUG) {
   $hrEnd = hrtime(true);
@@ -579,7 +533,6 @@ if($DEBUG) {
 
 echo <<<EOF
 $top
-<div id="content">
 $errMsg
 $form
 <main>
@@ -589,14 +542,14 @@ $form
    <li><a href="#table4">Goto Table: counter</a></li>
    <li><a href="#table6">Goto daycount Info</a></li>
    <li><a href="#table7">Goto Table: tracker</a></li>
-   <li><a href="#table8">Goto Table: bots</a></li>
-   <li><a href="#table9">Goto Table: bots2</a></li>
-$mTable
+   <li><a href="#table8">Goto Table: bots3</a></li>
 $geoTable
 $analysisGoto
 </ul>
 <tables>
+
 $page
+
 <h2 id="table7">From table <i>tracker</i> today</h2>
 <a href="#table8">Next</a>
 <h4>Only Showing $S->siteName</h4>
@@ -604,7 +557,7 @@ $page
 <ul>
 <li>1=<b>Start</b>, 2=<b>Load</b> : via <i>JavaScript</i>
 <li>4=<b>Normal</b> : <i>JavaScript</i> puts the image into the &lt;header&gt; which causes a GET of the image.
-<li>8=<b>NoScript</b> : the user or browser has restricted the use of <i>JavaScript</i>. The &lt;noscript&gt; tag has an image that triggers tracker.php
+<li>8=<b>NoScript</b> : via <i>JavaScript</i>
 <li>0x10=<b>PageHide</b>, 0x20=<b>Unload</b>, 0x40=<b>BeforeUnload</b> : 0x80=<b>VisChange</b> : via <i>JavaScript</i> (beacon.php)
 <li>0x100=<b>Timer</b> hits once every 10 seconds via ajax : via <i>JavaScript</i>
 <li>0x200=<b>BOT</b> : <i>via SiteClass</i>
@@ -617,21 +570,37 @@ $page
 <li>0x20000=<b>SITEMAP</b> : <i>via sitemap.php</i>
 </ul>
 <p>All of the items marked (via <i>JavaScript</i>) are events.<br>
-The 'starttime' field is done via PHP when the file is loaded.<br>
-The 'botAs' field has the following values:</p>
+The 'starttime' field is done via PHP when the file is loaded.</p>
+</dir>
+
+<div>
+The 'botAsBits' field has the following values:
 <ul>
-<li><b>match</b>: the User Agent info or the bots table info was used to determin that the client was a ROBOT.
-<li><b>good-bot</b>: the User Agent listed a web page where one can go to for information.
-<li><b>robot</b>: the robots.php file was called by a client looking at the robots.txt file.
-<li><b>sitemap</b>: the sitemap.php file was called by a client looking at the Sitemap.xml file.
-<li><b>zero</b>: the client is in the 'bots' table as a 0x100 (BOTS_CRON_ZERO) this causes the Database class to set the <b>js</b>
-field as 0x200 (TRACKER_BOT).
-<li><b>counted</b>: the tracker.php or beacon.php files counted the client.
+<li><b>Robots</b>: the 'robots'
+<li><b>Sitemap</b>: the 'sitemap'
+<li><b>Siteclass</b>: the 'siteclass'
+<li><b>ZBot</b>: the 'zbot'
+<li><b>Goodbot</b>: the 'good bot'
+<li><b>Counted</b>: the 'counted'
+<li><b>Match</b>: the 'match'
+<li><b>NoAgent</b>: the 'no agent'
+<li><b>VisChange</b>: the 'vis change'
+<li><b>PageHide</b>: the 'page hide'
+<li><b>BeforeUnload</b>: the 'before unload'
+<li><b>Unload</b>: the 'unload'
+<li><b>CronZero</b>: the 'cron zero'
+<li><b>CronVischange</b>: the 'cron vis change'
+<li><b>HasDifftime</b>: the 'has diff time'
+<li><b>HasFinger</b>: the 'has finger'
+<li><b>HasInteraction</b>: the 'has interaction'
+<li><b>IsMeFalse</b>: the 'is me false'
+<li><b>BotsForced</b>: the 'bots forced'
+<li><b>BOT</b>: the 'bot'
 </ul>
 <p>The above can be a comma seperated list like: 'robot,sitemap,counted'.<br>
 If the Database class does not find that the client was a robot (and the client was not ME) it sets the 'isJavaScript' field in the database
 as TRACKER_ZERO (0). Every 15 minutes a cron job, checktracker.php, looks at the tracker table to see if there are any TRACKER_ZEROs.
-If there are it changes them to CHECKTRACKER ored with TRACKER_BOT (0x8000 | 0x200).<br>
+If there are it changes them to TRACKER_CHECKTRACKER ored with TRACKER_BOT (0x8000 | 0x200).<br>
 Header column <b>js</b> with TRACKER_ZERO will be changed to 0x8200 after 15 minutes.
 These are show as <b>ADDED</b> items in the <b>js</b> columb and are <b>curl</b> or something like <b>curl</b> (wget, lynx, etc)
 and counted as a <b>BOT</b>.
@@ -640,7 +609,7 @@ file and disect it. They don't try to get images or any css and they definetly d
 </p>
 </div>
 $tracker
-<h2 id="table8">From table <i>bots</i> for Today</h2>
+<h2 id="table8">From table <i>bots3</i> for Today</h2>
 <a href="#table9">Next</a>
 <h4>Showing ALL <i>bots</i> for today</h4>
 <div>The 'bots' field is hex.
@@ -653,20 +622,6 @@ $tracker
 This can be curl, wget, lynx and several others.
 </ul>
 $bots
-<h2 id="table9">From table <i>bots2</i> for Today</h2>
-$botsnext
-<h4>Showing ALL <i>bots2</i> for today</h4>
-<div>The 'which' filed    
-<ul>
-<li>'robots.txt': Robots
-<li>'Sitemap.xml': Sitemap
-<li>'Database::checkIfBot()': BOT
-<li>'crontab': Zero<br>
-This can be curl, wget, lynx and several others.
-</ul>
-The 'count' field is the number of hits today.</div>
-$bots2
-$mtbl
 $geotbl
 </tables>
 <div id="analysis-info">
@@ -676,5 +631,5 @@ $analysis
 <hr>
 </main>
 </div>
-$footer
+$bottom
 EOF;

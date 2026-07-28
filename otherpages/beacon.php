@@ -1,1 +1,1 @@
-../../vendor/bartonlp/site-class/includes/beacon.php
+../../vendor/bartonlp/site-class/src/beacon.php

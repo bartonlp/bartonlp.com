@@ -1,1 +1,1 @@
-../../../vendor/bartonlp/site-class/includes/logging.js
+../../../vendor/bartonlp/site-class/src/logging.js

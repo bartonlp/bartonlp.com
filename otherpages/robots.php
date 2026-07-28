@@ -1,1 +1,1 @@
-../../vendor/bartonlp/site-class/includes/robots.php
+../../vendor/bartonlp/site-class/src/robots-sitemap.php

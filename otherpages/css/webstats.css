@@ -19,9 +19,7 @@ th, td {
 }
 /* 'tables' is not a real HTML tag but css allows it. See <tables> in code */  
 tables ul { margin-top: 0; }
-th, td {
-  padding: .5rem;
-}
+
 /* 'tables' is not a real HTML tag but css allows it. See <tables> in code */  
 tables ul { margin-top: 0; }
 
@@ -100,13 +98,13 @@ tables ul { margin-top: 0; }
   margin: 2px 0 2px 2px;
   z-index: 100;
 }
-#outer {
+/*#outer {
   display: none;
   position: absolute;
   background: white;
   z-index: 99;
   padding-bottom: 30px;
-}
+}*/
 /* make the 'count' and 'bots' row as small as posible. It will be as big as the elements in it. */
 #robots td:nth-of-type(4) { width: 1px; text-align: right; padding-right: 10px; }
 #robots td:nth-of-type(3) { width: 1px; text-align: right; padding-right: 10px; }

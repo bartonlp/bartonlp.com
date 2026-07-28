@@ -1,7 +1,6 @@
 <?php
 // Does all of the AJAX for webstats.js
 // The main program is webstats.php
-// BLP 2024-07-12 - Trying API from ip2location.io
 
 // https://ipinfo.io/account/home for access key etc.
 // https://ipinfo.io/developers for developer api information.
@@ -9,41 +8,10 @@
 use ipinfo\ipinfo\IPinfo; // This package was loaded via 'composer ipinfo/ipinfo'
 
 $_site = require_once(getenv("SITELOADNAME")); // This will get all of the classes including any others loaded by composer. It also gets helper-function.php
-
+ErrorClass::setDevelopment(true);
 // Don't track or geo!
 
 $_site->noTrack = $_site->noGeo = true;
-
-// Turn an ip address into a long. This is for the country lookup
-// BLP 2024-07-12 - If I am using the ip2location API this is not needed!
-
-function Dot2LongIP($IPaddr) {
-  if(strpos($IPaddr, ":") === false) {
-    if($IPaddr == "") {
-      return 0;
-    } else {
-      $ips = explode(".", "$IPaddr");
-      return ($ips[3] + $ips[2] * 256 + $ips[1] * 256 * 256 + $ips[0] * 256 * 256 * 256);
-    }
-  } else {
-    $int = inet_pton($IPaddr);
-    $bits = 15;
-    $ipv6long = 0;
-
-    while($bits >= 0) {
-      $bin = sprintf("%08b", (ord($int[$bits])));
-      if($ipv6long){
-        $ipv6long = $bin . $ipv6long;
-      } else {
-        $ipv6long = $bin;
-      }
-      $bits--;
-    }
-
-    $ipv6long = gmp_strval(gmp_init($ipv6long, 2), 10);
-    return $ipv6long;
-  }
-}
 
 // Ajax via list='json string of ips', like ["123.123.123.123", "..."', ...].
 // Given a list of ip addresses get a list of countries as $ar[$ip] = $name of country.
@@ -55,37 +23,7 @@ if($list = $_POST['list']) {
 
   $ar = array();
 
-  /* BLP 2024-07-12 - This is the old code that uses the database.
-   *  The new code (below) uses an API from ip2location to do the same thing.
-  */
-  /*--------------
-  foreach($list as $ip) {
-    $iplong = Dot2LongIP($ip);
-    if(strpos($ip, ":") === false) {
-      $table = "ipcountry";
-    } else {
-      $table = "ipcountry6";
-    }
-    $sql = "select countryLONG from $S->masterdb.$table ".
-           "where '$iplong' between ipFROM and ipTO";
-
-    $S->sql($sql);
-    
-    list($name) = $S->fetchrow('num');
-    
-    $ar[$ip] = $name;
-  }
-  
-  $ret = json_encode($ar);
-  echo $ret;
-  exit();
-  -----------------*/
-
-  // If for some reason this stops working the code above can be uncommented and this code can be
-  // commented OUT. Also, the two tables, ipcontry and ipcontry6, must be up to date. See the two
-  // programs at /var/www/ upload.sh and upload6.sh.
-  
-  $key = require_once "/var/www/PASSWORDS/Ip2Location-key";
+  $key = require_once "/home/barton/PASSWORDS/Ip2Location-key";
   
   foreach($list as $ip) {
     if(($json = file_get_contents("https://api.ip2location.io/?key=$key&ip=$ip")) === false) exit("ip2location failed");
@@ -104,7 +42,7 @@ if($list = $_POST['list']) {
 if($_POST['page'] == 'curl') {
   $ip = $_POST['ip'];
 
-  $access_token = '41bd05979892b1';
+  $access_token = require_once "/home/barton/PASSWORDS/IPinfo-access-token";
   $client = new IPinfo($access_token);
   $ip_address = "$ip";
   $loc = $client->getDetails($ip_address);
@@ -125,14 +63,16 @@ if($_POST['page'] == 'findbot') {
   
   $ip = $_POST['ip'];
 
+  // This needs to be expanded
   $human = [BOTS_ROBOTS=>"robot", BOTS_SITECLASS=>"BOT",
-            BOTS_SITEMAP=>"sitemap", BOTS_CRON_ZERO=>"Zero"];
+            BOTS_SITEMAP=>"sitemap", BOTS_CRON_CHECKTRACKER=>"Zero"];
 
-  $S->sql("select agent, site, robots, count, creation_time from $S->masterdb.bots where ip='$ip'");
+  $S->sql("select agent, site, page, robots, count, created from $S->masterdb.bots3 where ip=?",
+         [$ip]);
 
   $ret = '';
 
-  while(list($agent, $who, $robots, $count, $created) = $S->fetchrow('num')) {
+  while(list($agent, $who, $page, $robots, $count, $created) = $S->fetchrow('num')) {
     $h = '';
     
     foreach($human as $k=>$v) {
@@ -140,11 +80,11 @@ if($_POST['page'] == 'findbot') {
     }
 
     $bot = sprintf("%X", $robots);
-    $ret .= "<tr><td>$who</td><td>$agent</td><td>$h</td><td>$created</td><td>$count</td></tr>";
+    $ret .= "<tr><td>$ip</td><td>$who</td><td>$page</td><td>$agent</td><td>$h</td><td>$created</td><td>$count</td></tr>";
   }
 
   if(empty($ret)) {
-    $ret = "<div style='background-color: pink; padding: 10px'>$ip Not In Bots</div>";
+    $ret = "<div style='background-color: pink; padding: 10px'>$ip Not In Bots3</div>";
   } else {
     $ret = <<<EOF
 <style>
@@ -169,7 +109,7 @@ if($_POST['page'] == 'findbot') {
 </style>
 <table>
 <thead>
-  <tr><th>$ip</th><th>Agent</th><th>Human</th><th>Created</th><th>Count</th></tr>
+  <tr><th>IP</th><th>Site</th><th>Page</th><th>Agent</th><th>Human</th><th>Created</th><th>Count</th></tr>
 </thead>
 <tbody>
 $ret
@@ -191,40 +131,52 @@ if($_POST['page'] == 'gettracker') {
   $mask = $_POST['mask'];
   $thedate = $_POST['thedate'];
   
-  $mask = (int)$mask; // This is passed as a string
-
   // Callback function for maketable()
 
-  $me = json_decode(file_get_contents("/var/www/bartonphillips.net/myfingerprints.json"));
-
-  function callback1(&$row, &$desc) {
-    global $S, $me, $mask;
-
+  $mask = (int)$mask; // This is passed as a string
+  $me = require_once "/var/www/bartonphillips.net/myfingerprints.php";
+  
+  $callback = function(&$cellStr, &$row) use ($me, $mask) {
     foreach($me as $key=>$val) {
       if($row['finger'] == $key) {
-        $row['finger'] .= "<span class='ME' style='color: red'> : $val</span>";
+        $cellStr = preg_replace_callback("~(<td class='trk_finger'>)(.*?)<~",
+                                         function($m) use ($val) {
+          return "$m[1]<span class='ME' style='color: red'>$m[2]:$val</span><";
+        }, $cellStr); 
       }
     }
 
-    $ip = $S->escape($row['ip']);
+    $ip = escapeapos($row['ip']);
 
-    $row['ip'] = "<span class='co-ip'>$ip</span>";
-
-    if($row['js'] != TRACKER_GOTO && $row['js'] != TRACKER_ME && ($row['js'] == TRACKER_ZERO || $row['js'] & TRACKER_BOT)) {
-      $desc = preg_replace("~<tr>~", "<tr class='bots'>", $desc);
+    $cellStr = preg_replace_callback("~(<td class='trk_ip'>).*?<~",
+                                     function($m) use ($ip) {
+      return"$m[1]<span class='co-ip'>$ip</span><";
+    }, $cellStr);
+    
+    // Use the $rowdesc to modify the <tr> tag.
+    
+    if($row['js'] & TRACKER_BOT) {
+      $cellStr = preg_replace("~(<tr)>~", "$1 class='bots'>", $cellStr);
     }
 
     // Show in AJAX
 
     $x = (int)$row['js']; // $row['js'] is a string make it an int for test below.
+    $hex = dechex($x);
     
     if(($x & $mask) != 0) {
-      $row['js'] = "<span id='ajax'>" . dechex($row['js']) . "</span>";
+      $cellStr = preg_replace_callback("~(<td class='trk_js'>).*?<~",
+                                       function($m) use ($hex) {
+        return "$m[1]<span id='ajax'>$hex</span><";
+      }, $cellStr);
     } else {
-      $row['js'] = dechex($row['js']);
+      $cellStr = preg_replace_callback("~(<td class='trk_js'>).*?<~",
+                                       function($m) use ($hex) {
+        return "$m[1]$hex<";
+      }, $cellStr);
     }
-    
-    $t = $row['difftime'];
+
+    $t = (int)$row['difftime'];
     if(is_null($t)) {
       return;
     }
@@ -233,22 +185,34 @@ if($_POST['page'] == 'gettracker') {
     $min = ($t%3600)/60;
     $sec = ($t%3600)%60;
     
-    $row['difftime'] = sprintf("%u:%02u:%02u", $hr, $min, $sec);
-  } // End callback
+    $time = sprintf("%u:%02u:%02u", $hr, $min, $sec);
 
-   if(empty($thedate)) {
+    $cellStr = preg_replace_callback("~(<td class='trk_difftime'>).*?<~",
+                                     function($m) use ($time) {
+      return "$m[1]$time<";
+    }, $cellStr);
+    
+    $hex = dechex($row['botAsBits']);
+    $cellStr = preg_replace_callback("~(<td class='trk_botAsBits'>).*?<~",
+                                     function($m) use ($hex) {
+      return "$m[1]$hex<";
+    }, $cellStr);
+  }; // End callback closure.
+
+  if(empty($thedate)) {
     $thedate = "current_date()";
    } else {
      $lasttime = ", lasttime";
      $thedate = "'$thedate'";
   }
     
-  $sql = "select ip, page, finger, agent, botAs, starttime, endtime, difftime, isJavaScript as js, id, browser$lasttime ".
+  $sql = "select ip, page, finger, agent, botAsBits, starttime, endtime, difftime, isJavaScript as js, id, browser$lasttime ".
          "from $S->masterdb.tracker " .
-         "where site='$site' and lasttime >=$thedate " .
+         "where site='$site' and lasttime>=$thedate " .
          "order by lasttime desc";
 
-  $tracker = $T->maketable($sql, array('callback'=>'callback1', 'attr'=>array('id'=>'tracker', 'border'=>'1')))[0];
+  $tracker = $T->maketable($sql, ['callback'=>$callback, 'prefix'=>'trk_',
+                                  'attr'=>['id'=>'tracker', 'border'=>'1']], true)[0];
   echo $tracker;
   exit();
 }
@@ -259,7 +223,10 @@ if($_POST['page'] == "fingerToGps") {
   $ip = $_POST['ip'];
   $site = $_POST['site'];
 
-  if($S->sql("select lat, lon from $S->masterdb.geo where finger='$finger' and site='$site' and ip='$ip' order by lasttime")) {
+  if($S->sql("select lat, lon from $S->masterdb.geo where finger=?
+              and site=? and ip=? order by lasttime",
+            [$finger, $site, $ip]))
+  {
     while([$lat, $lon] = $S->fetchrow('num')) {
       $ar[] = "$lat,$lon";
     }

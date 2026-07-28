@@ -1,24 +1,24 @@
 <?php
-// BLP 2022-05-05 - IMPORTANT this DOES need to be a symlink because we need to get the cookie.
+// IMPORTANT this DOES need to be a symlink because we need to get the cookie.
 // Reset Cookie. Show the member, myip and geo tables. Show a map of geo lat/long.
 // This file needs to be symlinked into the local directories.
-// BLP 2021-11-06 -- IMPORTANT: The key is further restricted to my domains so it can appear
+// IMPORTANT: The key is further restricted to my domains so it can appear
 // here inplain text. Even though this file is on GitHub and the key is being leaked to the public
 // it can only be used from one of my domains!
 // See https://console.cloud.google.com/google/maps-apis/overview?project=barton-1324
-// BLP 2021-10-22 -- To Remotely debug from my Tablet:
+//
+// To Remotely debug from my cell phone or tablet:
 // On my desktop browser: chrome://inspect/#devices
 // Plug the tablet into the USB port. You should see "Chrome" and each of the domains that are open on the tablet.
 // You can then debug the tablet if you click on "inspect". It will open the dev-tools.
-// BLP 2023-10-12 - added ip to members table.
 
-$_site = require_once(getenv("SITELOADNAME"));
+$_site = require_once getenv("SITELOADNAME");
 
 // We set these up so we have a generic look not tied to a website.
 $_site->headFile = "/var/www/bartonphillips.com/includes/head.i.php";
 $_site->bannerFile = "/var/www/bartonphillips.com/includes/banner.i.php";
 $_site->footerFile = "/var/www/bartonphillips.com/includes/footer.i.php";
-$_site->defaultCss = null; // Normal default blp.csss
+$_site->defaultCss = null; // Normal default blp.css
 $_site->base = null; // no base
 $_site->trackerImg1 = "/images/blp-image.png"; // my photo
 $_site->trackerImg2 = null; // blank
@@ -30,7 +30,27 @@ $_site->noTrack = true;
 
 $S = new SiteClass($_site);
 
-// Ajax for getcookie.php
+// Form Post
+
+if($_POST['page'] == 'add') {
+  extract($_POST);
+  $options =  array(
+                    'expires' => date('U') + 31536000,
+                    'path' => '/',
+                    'domain' => "." . $S->siteDomain, // leading dot for compatibility or use subdomain
+                    'secure' => true,      // or false
+                    'httponly' => false,    // or true. If true javascript can't be used.
+                    'samesite' => 'Lax'    // None || Lax  || Strict // BLP 2021-12-20 -- changed to Lax
+                   );
+
+  if(setcookie($cookie, $value, $options) === false) {
+    echo "Can't set cookie SiteId in getcookie.php<br>";
+    throw(new Exception("Can't set cookie SiteId in getcookie.php " . __LINE__));
+  }
+  header("Location: getcookie.php");
+}
+
+// Ajax from inline Java Script
 
 if($_POST['page'] == 'reset') {
   $cookie = $_POST['name'];
@@ -49,9 +69,7 @@ if($_POST['page'] == 'reset') {
 // POST from the 'form' with the siteNames.
 // We need to use a symlink in each of these directories to be able to get the $_COOKIE correctly
 
-if(isset($_POST['submit'])) {
-  $site = $_POST['site'];
-
+if($site = $_POST['site']) {
   // use header() to go to the loocation.
   // This is so we use the mysitemap.json from the corresponding domain and can get the COOKIE.
   
@@ -69,8 +87,8 @@ if(isset($_POST['submit'])) {
       header("Location: https://www.bonnieburch.com/getcookie.php");
       break;
     default:
-      echo "OPS something went wrong: siteName: $site";
-      error_log("getcookie.php: Something went wrong: siteName: $site");
+      echo "Could not find the site you requested <b>$site</b><br>The webmaster has been informed<br>Try again later.";
+      error_log("getcookie.php switch error: siteName: $site, line=". __LINE__);
   }
   exit();
 } 
@@ -80,9 +98,6 @@ $S->banner = <<<EOF
 <h1>Reset Cookie<br>
 $S->siteName</h1>
 EOF;
-
-// Uncomment this to see an analysis of the head section.
-//$S->link = "<link rel='stylesheet' href='https://csswizardry.com/ct/ct.css' class='ct' />";
 
 $S->css =<<<EOF
 .country {
@@ -224,8 +239,6 @@ function getcountry() {
 }
 getcountry();
 
-// Only used in getcookie.php
-
 $(".reset").on("click", function() {
   let cookieName = $('span', this).text();
   let self = this; // pass this into the ajax
@@ -247,21 +260,19 @@ $(".reset").on("click", function() {
 </script>
 EOF;
 
-[$top, $footer] = $S->getPageTopBottom();
+[$top, $bottom] = $S->getPageTopBottom();
 
 // Get the two tables
 
 $T = new dbTables($S);
 
-if($S->siteName != "BartonphillipsOrg") {
-  $sql = "select ip, name, email, finger, count, created, lasttime from bartonphillips.members order by lasttime desc"; // BLP 2023-10-12 - added ip to members table.
+$sql = "select ip, name, email, finger, count, created, lasttime from bartonphillips.members order by lasttime desc"; // BLP 2023-10-12 - added ip to members table.
 
-  [$members] = $T->maketable($sql, array('attr'=>array('border'=>'1', 'id'=>'members')));
-  $members = <<<EOF
+$members = $T->maketable($sql, array('attr'=>array('border'=>'1', 'id'=>'members')))[0];
+$members = <<<EOF
 <h2><i>members</i> Table</h2>
 $members
 EOF;
-}
 
 $sql = "select myIp, createtime, lasttime from $S->masterdb.myip";
 
@@ -273,7 +284,7 @@ $home = '195.252.232.86'; // This is gethostbyname("bartonphillips.org");
 
 // callback for maketable below. Check $home against row
 
-function myipfixup(&$row, &$rowdesc) {
+function myipfixup(&$row) {
   global $home;
   if($row['myIp'] == $home) {
     $row['myIp'] = "<span class='myhome'>" . $row['myIp'] . "</span>";
@@ -285,22 +296,15 @@ function myipfixup(&$row, &$rowdesc) {
 
 $today = date("Y-m-d");
 
-// BLP 2021-11-11 -- Get the list of know fingerprints. I would normally do:
-// $me = require_once("/var/www/bartonphillips.net/myfingerprints.php");
-// BUT NOTE, require can't work on HP or Rpi so do use file_get_contents() and get
-// this little file that requires myfingerprints.php and then truns the array into json.
-// This is a bit of a workaround but it works.
+$me = require_once "/var/www/bartonphillips.net/myfingerprints.php";
 
-$me = json_decode(file_get_contents("/var/www/bartonphillips.net/getfinger.php"));
-
-//vardump("me", $me);
-
-function mygeofixup(&$row, &$rowdesc) {
+function mygeofixup(&$row) {
   global $today, $me;
   
   foreach($me as $key=>$val) {
     if($row['finger'] == $key) {
       $row['finger'] .= "<span class='ME' style='color: red'> : $val</span>";
+      //echo "row: {$row['finger']}<br>";
     }
   }
   
@@ -309,7 +313,6 @@ function mygeofixup(&$row, &$rowdesc) {
   } else {
     $row['lasttime'] = "<span class='TODAY'>{$row['lasttime']}</span>";
   }
-  return false;
 }
 
 // So it depends on the mysitemap.json which one we are using.
@@ -323,7 +326,7 @@ $cookies = $_COOKIE;
 //vardump("getcookie.php: cookies", $cookies);
 // This is the standard bottom message
 
-$bottom =<<<EOF
+$end =<<<EOF
 <hr>
 $members
 <h2><i>myip</i> Table</h2>
@@ -349,15 +352,19 @@ if(($siteIdCookie = $cookies['SiteId']) !== null) {
 // This is the full message if we have a cookies
 
 $all = '';
+
+if(empty($cookies)) {
+  $msg = "No Cookies found<br>$end";
+} else {
+  foreach($cookies as $key=>$cookie) {
+    $all .= "<li><button class='reset'>Reset: <span>$key</span></button>$cookie</li>";
+  }
   
-foreach($cookies as $key=>$cookie) {
-  $all .= "<li><button class='reset'>Reset: <span>$key</span></button>$cookie</li>";
-}
-  
-$msg .= <<<EOF
+  $msg .= <<<EOF
 <ul id='resetmsg'>$all</ul>
-$bottom
+$end
 EOF;
+}
 
 // Render Page
 
@@ -365,7 +372,6 @@ echo <<<EOF
 $top
 <div id="contain">
 <p>Your IP is: $S->ip.</p>
-<p id="getcookie"></p>
 
 <form action="getcookie.php" method="post">
   Select Site:
@@ -380,7 +386,14 @@ $top
 </form>
 <hr>
 $msg
-</div>
 <hr>
-$footer
+<form method='post'>
+<p>Add Cookie</p>
+<input type='text' name='cookie' placeholder='enter name'><br>
+<input type='text' name='value' placeholder='enter value'><br>
+<button type='submit' name='page' value='add'>Add New Cookie</button>
+</form>
+<hr>
+</div>
+$bottom
 EOF;
