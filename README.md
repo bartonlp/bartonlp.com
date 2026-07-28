@@ -37,7 +37,7 @@ These are the file in the *otherpages* directory:
 ```
 
 
-Our server IP Address is __192.241.132.299__.
+Our server IP Address is __204.48.29.57__.
 
-Last updated March 2, 2024
+Last updated July 28, 2026
 
