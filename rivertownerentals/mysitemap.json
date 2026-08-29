@@ -7,7 +7,7 @@
   //"doSiteClass": true,
   //"count": true,
   "webServer": true,
-  "siteDomain": "bartonlp.com",
+  "siteDomain": "bartonlp.com/rivertownerentals",
   "siteName": "RiverTown Rentals",
   "path": "/var/www/bartonlp.com/rivertownerentals",
   "className": "SiteClass",

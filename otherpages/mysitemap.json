@@ -2,7 +2,7 @@
 {
   "doSiteClass": true, // Either doSiteClass or webServer.
   //"webServer": true,
-  "siteDomain": "bartonlp.com",
+  "siteDomain": "bartonlp.com/otherpages",
   "siteName": "bartonlp.com",
   "title": "Go Away",
   "path": "/var/www/bartonlp.com/otherpages",

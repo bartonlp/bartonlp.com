@@ -25,7 +25,7 @@ $_site->noTrack = true; // BLP 2023-09-10 - DO NOT TRACK. We will not load track
 
 $S = new SiteClass($_site);
 
-$DEBUG = true;
+//$DEBUG = true;
 
 // BLP 2021-10-07 -- AJAX for geo.js used in index.php for bartonphillips.com, tysonweb and
 // newbernzig.com (also bartonphillips.org on HP).
