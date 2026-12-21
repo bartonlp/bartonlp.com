@@ -10,7 +10,7 @@
   "copyright": "Barton L. Phillips",
   "author": "Barton L. Phillips, mailto:bartonphillips@gmail.com",
   "address": "New Bern, North Carolina",
-  "noGeo": true, // We want this to stay cookieless so don't do the geo script
+  "noGeo": true, // We want this to stay cookieless so do not do the geo script
   "masterdb": "barton",
   "dbinfo": {
     "host": "localhost",

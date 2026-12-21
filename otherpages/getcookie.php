@@ -1,9 +1,11 @@
 <?php
 // IMPORTANT this DOES need to be a symlink because we need to get the cookie.
-// Reset Cookie. Show the member, myip and geo tables. Show a map of geo lat/long.
+// 'getcookie.php' is symlinked in the owner (like bartonphillips.com and it is a symlink
+// 'getcookie.php -> ../bartonlp.com/otherpages/getcookie.php').
 // This file needs to be symlinked into the local directories.
+//
 // IMPORTANT: The key is further restricted to my domains so it can appear
-// here inplain text. Even though this file is on GitHub and the key is being leaked to the public
+// here in plain text. Even though this file is on GitHub and the key is being leaked to the public
 // it can only be used from one of my domains!
 // See https://console.cloud.google.com/google/maps-apis/overview?project=barton-1324
 //
@@ -29,10 +31,11 @@ $_site->noTrack = true;
 // We will get the things like copyright, author, desc etc.
 
 $S = new SiteClass($_site);
+$S->checkPageVersion();
 
 // Form Post
 
-if($_POST['page'] == 'add') {
+if(($_POST['page'] ?? null) === 'add') {
   extract($_POST);
   $options =  array(
                     'expires' => date('U') + 31536000,
@@ -52,7 +55,7 @@ if($_POST['page'] == 'add') {
 
 // Ajax from inline Java Script
 
-if($_POST['page'] == 'reset') {
+if(($_POST['page'] ?? null) === 'reset') {
   $cookie = $_POST['name'];
 
   if($S->setSiteCookie($cookie, '', -1) === false) {
@@ -69,7 +72,7 @@ if($_POST['page'] == 'reset') {
 // POST from the 'form' with the siteNames.
 // We need to use a symlink in each of these directories to be able to get the $_COOKIE correctly
 
-if($site = $_POST['site']) {
+if($site = ($_POST['site'] ?? null)) {
   // use header() to go to the loocation.
   // This is so we use the mysitemap.json from the corresponding domain and can get the COOKIE.
   
@@ -198,8 +201,9 @@ EOF;
 
 $S->b_script = <<<EOF
 <script src="https://bartonphillips.net/js/maps.js"></script>
-<script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyA6GtUwyWp3wnFH1iNkvdO9EO6ClRr_pWo&callback=initMap&v=weekly" async></script>
-<script>
+<script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyA6GtUwyWp3wnFH1iNkvdO9EO6ClRr_pWo
+&libraries=marker&loading=async&callback=initMap" async></script>
+<script nonce='$S->cspNonce'>
 function getcountry() {
   let ip = $("#members tr td:first-child");
   let ar = [];
@@ -221,7 +225,7 @@ function getcountry() {
     data: {list: ar},
     success: function(co) {
       let com = JSON.parse(co); // com is an array of countries by ip.
-      console.log("com: ", com);
+      //console.log("com: ", com);
 
       ip.each(function(i) { // ip is the first td. We look at each td.
         ip = $(this).text();
@@ -256,7 +260,6 @@ $(".reset").on("click", function() {
     }
   });
 });
-
 </script>
 EOF;
 
@@ -268,7 +271,12 @@ $T = new dbTables($S);
 
 $sql = "select ip, name, email, finger, count, created, lasttime from bartonphillips.members order by lasttime desc"; // BLP 2023-10-12 - added ip to members table.
 
-$members = $T->maketable($sql, array('attr'=>array('border'=>'1', 'id'=>'members')))[0];
+$members = $T->maketable($sql, array('attr'=>array('border'=>'1', 'id'=>'members')));
+if($members === false) {
+  throw new \RuntimeException("getcookie.php: \$members === false, " . __LINE__);
+}
+$members = $members[0] ?? '';
+
 $members = <<<EOF
 <h2><i>members</i> Table</h2>
 $members
@@ -292,7 +300,11 @@ function myipfixup(&$row) {
   return false;
 }                                   
 
-[$myip] = $T->maketable($sql, array('callback'=>'myipfixup','attr'=>array('border'=>'1', 'id'=>'myip')));
+$myip = $T->maketable($sql, array('callback'=>'myipfixup','attr'=>array('border'=>'1', 'id'=>'myip')));
+if($myip === false) {
+  throw new \RuntimeException("getcookie.php: \$myip === false, " . __LINE__);
+}
+$myip = $myip[0] ?? '';
 
 $today = date("Y-m-d");
 
@@ -318,7 +330,11 @@ function mygeofixup(&$row) {
 // So it depends on the mysitemap.json which one we are using.
 
 $sql = "select lat, lon, finger, ip, created, lasttime from $S->masterdb.geo where site='$S->siteName' order by lasttime desc";
-[$mygeo] = $T->maketable($sql, array('callback'=>'mygeofixup', 'attr'=>array('border'=>'1', 'id'=>'mygeo')));
+$mygeo = $T->maketable($sql, array('callback'=>'mygeofixup', 'attr'=>array('border'=>'1', 'id'=>'mygeo')));
+if($mygeo === false) {
+  throw new \RuntimeException("getcookie.php: \$mygeo === false, " . __LINE__);
+}
+$mygeo = $mygeo ?? '';
 
 // Get the SiteId cookie
 
@@ -352,6 +368,8 @@ if(($siteIdCookie = $cookies['SiteId']) !== null) {
 // This is the full message if we have a cookies
 
 $all = '';
+
+$msg ??= null;
 
 if(empty($cookies)) {
   $msg = "No Cookies found<br>$end";

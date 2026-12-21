@@ -16,22 +16,30 @@ $_site->noTrack = $_site->noGeo = true;
 // Ajax via list='json string of ips', like ["123.123.123.123", "..."', ...].
 // Given a list of ip addresses get a list of countries as $ar[$ip] = $name of country.
 
-if($list = $_POST['list']) {
+if($list = ($_POST['list'] ?? null)) {
   $S = new Database($_site);
  
   $list = json_decode($list); // turn json string backinto an array.
 
-  $ar = array();
+  $ar = [];
 
-  $key = require_once "/home/barton/PASSWORDS/Ip2Location-key";
-  
+  $key = require "/home/barton/PASSWORDS/Ip2Location-key";
+  //error_log("api.ip2location.io: key=$key, list=". print_r($list, true));
   foreach($list as $ip) {
     if(($json = file_get_contents("https://api.ip2location.io/?key=$key&ip=$ip")) === false) exit("ip2location failed");
+
     $info = json_decode($json, true);
 
-    $ar[$ip] = "{$info['country_code']}<p class='country-name'>{$info['country_name']}<br>region: {$info['region_name']}<br>city: {$info['city_name']}</p>";
+    $ar[$ip] = "{$info['country_code']}".
+               "<p class='country-name'>".
+               "{$info['country_name']}".
+               "<br>region: ".
+               "{$info['region_name']}".
+               "<br>city: ".
+               "{$info['city_name']}".
+               "</p>";
   }
-  
+  //error_log("api.ip2location.io: ". print_r($ar, true));
   $ret = json_encode($ar);
   echo $ret;
   exit();
@@ -39,7 +47,7 @@ if($list = $_POST['list']) {
 
 // Ajax via page=curl, proxy for curl http://ipinfo.io/<ip>
 
-if($_POST['page'] == 'curl') {
+if(($_POST['page'] ?? null) === 'curl') {
   $ip = $_POST['ip'];
 
   $access_token = require_once "/home/barton/PASSWORDS/IPinfo-access-token";
@@ -56,80 +64,15 @@ if($_POST['page'] == 'curl') {
   exit();
 }
 
-// Ajax via page=findbot. Search the bots table looking for all the records with ip
-
-if($_POST['page'] == 'findbot') {
-  $S = new Database($_site);
-  
-  $ip = $_POST['ip'];
-
-  // This needs to be expanded
-  $human = [BOTS_ROBOTS=>"robot", BOTS_SITECLASS=>"BOT",
-            BOTS_SITEMAP=>"sitemap", BOTS_CRON_CHECKTRACKER=>"Zero"];
-
-  $S->sql("select agent, site, page, robots, count, created from $S->masterdb.bots3 where ip=?",
-         [$ip]);
-
-  $ret = '';
-
-  while(list($agent, $who, $page, $robots, $count, $created) = $S->fetchrow('num')) {
-    $h = '';
-    
-    foreach($human as $k=>$v) {
-      $h .= $robots & $k ? "$v " : '';
-    }
-
-    $bot = sprintf("%X", $robots);
-    $ret .= "<tr><td>$ip</td><td>$who</td><td>$page</td><td>$agent</td><td>$h</td><td>$created</td><td>$count</td></tr>";
-  }
-
-  if(empty($ret)) {
-    $ret = "<div style='background-color: pink; padding: 10px'>$ip Not In Bots3</div>";
-  } else {
-    $ret = <<<EOF
-<style>
-#FindBot table {
-  width: 100%;
-}
-#FindBot table td:first-child {
-  width: 10rem;
-}
-#FindBot table td:nth-child(2) {
-  word-break: break-all;
-}
-#FindBot table td:nth-child(3) {
-  width: 5rem;
-}
-#FindBot table td:nth-child(4) {
-  width: 7rem;
-}
-#FindBot table * {
-  border: 1px solid black;
-}
-</style>
-<table>
-<thead>
-  <tr><th>IP</th><th>Site</th><th>Page</th><th>Agent</th><th>Human</th><th>Created</th><th>Count</th></tr>
-</thead>
-<tbody>
-$ret
-</tbody>
-</table>
-EOF;
-  }
-  echo $ret; 
-  exit();
-}
-
 // AJAX via page=gettrackedr. site=thesite ($S->siteName)
 // Get the info form the tracker table again.
 
-if($_POST['page'] == 'gettracker') {
+if(($_POST['page'] ?? null) === 'gettracker') {
   $S = new Database($_site);
   $T = new dbTables($S);
-  $site = $_POST['site'];
-  $mask = $_POST['mask'];
-  $thedate = $_POST['thedate'];
+  $site = $_POST['site'] ?? null;
+  $mask = $_POST['mask'] ?? null;
+  $thedate = $_POST['thedate'] ?? null;
   
   // Callback function for maketable()
 
@@ -199,25 +142,38 @@ if($_POST['page'] == 'gettracker') {
     }, $cellStr);
   }; // End callback closure.
 
+  $lasttime = '';
+  $params = [':site'=>$site];
+
   if(empty($thedate)) {
-    $thedate = "current_date()";
-   } else {
-     $lasttime = ", lasttime";
-     $thedate = "'$thedate'";
+    $dateCondition = "current_date()";
+  } else {
+    $lasttime = ", lasttime";
+    $dateCondition = ":lasttime";
+    $params[':lasttime'] = $thedate;
   }
-    
-  $sql = "select ip, page, finger, agent, botAsBits, starttime, endtime, difftime, isJavaScript as js, id, browser$lasttime ".
-         "from $S->masterdb.tracker " .
-         "where site='$site' and lasttime>=$thedate " .
+
+  $sql = "select ip, page, finger, agent, botAsBits, ".
+         "starttime, endtime, difftime, isJavaScript as js, ".
+         "id, browser$lasttime ".
+         "from $S->masterdb.tracker ".
+         "where site=:site and lasttime>=$dateCondition ".
          "order by lasttime desc";
 
-  $tracker = $T->maketable($sql, ['callback'=>$callback, 'prefix'=>'trk_',
-                                  'attr'=>['id'=>'tracker', 'border'=>'1']], true)[0];
-  echo $tracker;
+  $tracker = $T->maketable($sql, [
+                                  'callback'=>$callback,
+                                  'prefix'=>'trk_',
+                                  'attr'=>['id'=>'tracker', 'border'=>'1'],
+                                 ], true, $params);
+
+  if($tracker === false) {
+    throw new \RuntimeException("webstats-ajax.php: \$tracker === false, " . __LINE__);
+  }
+  echo $tracker[0] ?? '';
   exit();
 }
 
-if($_POST['page'] == "fingerToGps") {
+if(($_POST['page'] ?? null) === "fingerToGps") {
   $S = new Database($_site);
   $finger = $_POST['finger'];
   $ip = $_POST['ip'];

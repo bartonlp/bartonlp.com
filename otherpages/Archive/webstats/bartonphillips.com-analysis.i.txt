@@ -1,0 +1,63 @@
+<h2>Analysis Information for bartonphillips.com</h2>
+<p class="h-update">Last updated 2026-12-20 00:14:01 EST.</p>
+<p>These tables show the number and percentage of Operating Systems and Browsers.<br>
+The Totals show the number of Records and Counts for the entire table and the last N days.<br>
+The two sets of tables give you an idea
+of how the market is trending.</p>
+<p>These table are created from the 'logagent' table and ROBOTs are via the 'bots' table.</p>
+<div class="scrolling">
+<table id="CompareTbl">
+<thead>
+  <tr>
+    <th>
+      From: 2025-04-19 08:48:34<br>
+      Total Count: 121,661
+    </th>
+    <th>
+      First Record: 2026-10-21 01:34:05<br>
+      Total Count: 3,455
+    </th>
+  </tr>
+</thead>
+<tbody>
+  <!-- OS rows -->
+  <tr class="HeaderRow"><th>OS All</th><th>OS Last 60 Days</th></tr>
+  <tr>
+    <td class="AlignTop">
+<table id='os1' class='pure-table pure-table-bordered pure-table-striped'>
+<thead>
+<tr><th>Os</th><th>Count</th><th>%</th><th>% less Bots</th></tr>  
+</thead>  
+<tbody>  <tr><td>ROBOT</td><td>74,282</td><td>61.06</td><td></td></tr><tr><td>iPhone</td><td>24,137</td><td>19.84</td><td>50.94</td></tr><tr><td>Windows</td><td>9,722</td><td>7.99</td><td>20.52</td></tr><tr><td>Macintosh</td><td>6,145</td><td>5.05</td><td>12.97</td></tr><tr><td>Unix/Linux/BSD</td><td>4,317</td><td>3.55</td><td>9.11</td></tr><tr><td>AndroidPhone</td><td>1,467</td><td>1.21</td><td>3.10</td></tr><tr><td>Other</td><td>1,404</td><td>1.15</td><td>2.96</td></tr><tr><td>CrOS</td><td>64</td><td>0.05</td><td>0.14</td></tr><tr><td>Android</td><td>69</td><td>0.06</td><td>0.15</td></tr><tr><td>iPad</td><td>50</td><td>0.04</td><td>0.11</td></tr><tr><td>Darwin</td><td>4</td><td>0.00</td><td>0.01</td></tr></tbody></table>
+    </td>
+
+    <td class="AlignTop">
+<table id='os2' class='pure-table pure-table-bordered pure-table-striped'>
+<thead>
+<tr><th>Os</th><th>Count</th><th>%</th><th>% less Bots</th></tr>  
+</thead>  
+<tbody>  <tr><td>Windows</td><td>304</td><td>8.80</td><td>25.52</td></tr><tr><td>ROBOT</td><td>2,264</td><td>65.53</td><td></td></tr><tr><td>AndroidPhone</td><td>37</td><td>1.07</td><td>3.11</td></tr><tr><td>Macintosh</td><td>645</td><td>18.67</td><td>54.16</td></tr><tr><td>Unix/Linux/BSD</td><td>99</td><td>2.87</td><td>8.31</td></tr><tr><td>Android</td><td>5</td><td>0.14</td><td>0.42</td></tr><tr><td>iPad</td><td>2</td><td>0.06</td><td>0.17</td></tr><tr><td>Other</td><td>84</td><td>2.43</td><td>7.05</td></tr><tr><td>iPhone</td><td>14</td><td>0.41</td><td>1.18</td></tr><tr><td>CrOS</td><td>1</td><td>0.03</td><td>0.08</td></tr></tbody></table>
+    </td>
+  </tr>
+  <!-- Browser rows -->
+  <tr class="HeaderRow"><th>Browser All</th><th>Browser Last 60 Days</th></tr>
+  <tr>
+    <td class="AlignTop">
+<table id='browser1' class='pure-table pure-table-bordered pure-table-striped'>
+<thead>
+<tr><th>Browser</th><th>Count</th><th>%</th><th>% less Bots</th></tr>  
+</thead>  
+<tbody>  <tr><td>ROBOT</td><td>74,282</td><td>61.06</td><td></td></tr><tr><td>Safari</td><td>26,547</td><td>21.82</td><td>56.03</td></tr><tr><td>Chrome</td><td>16,474</td><td>13.54</td><td>34.77</td></tr><tr><td>MS-Edge</td><td>948</td><td>0.78</td><td>2.00</td></tr><tr><td>Firefox</td><td>3,198</td><td>2.63</td><td>6.75</td></tr><tr><td>MsIe</td><td>156</td><td>0.13</td><td>0.33</td></tr><tr><td>Opera</td><td>44</td><td>0.04</td><td>0.09</td></tr><tr><td>Konqueror</td><td>12</td><td>0.01</td><td>0.03</td></tr></tbody></table>
+    </td>
+
+    <td class="AlignTop">
+<table id='browser2' class='pure-table pure-table-bordered pure-table-striped'>
+<thead>
+<tr><th>Browser</th><th>Count</th><th>%</th><th>% less Bots</th></tr>  
+</thead>  
+<tbody>  <tr><td>Chrome</td><td>852</td><td>24.66</td><td>71.54</td></tr><tr><td>ROBOT</td><td>2,264</td><td>65.53</td><td></td></tr><tr><td>MS-Edge</td><td>19</td><td>0.55</td><td>1.60</td></tr><tr><td>Firefox</td><td>138</td><td>3.99</td><td>11.59</td></tr><tr><td>Safari</td><td>181</td><td>5.24</td><td>15.20</td></tr><tr><td>Opera</td><td>1</td><td>0.03</td><td>0.08</td></tr></tbody></table>
+    </td>
+  </tr>
+</tbody>
+</table>
+</div>

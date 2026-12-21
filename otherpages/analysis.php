@@ -1,138 +1,47 @@
 <?php
-// This program is run from crontab via all-cron.sh in www/bartonlp/scripts.
-// NOTE: this file is not usually called directly by anything other than a cron. All of the
+// This program is run from crontab /var/www/bartonlp/scripts/update-analysis.sh
+// NOTE: this file is not called directly by anything other than a cron. All of the
 // info in webstats.php comes from https:bartonphillips.net/analysis/ where we have the
 // $site-analysis.i.txt files that this program creates.
-// BLP 2023-10-03 - added crios to check for browser.
-// BLP 2023-09-18 - Removed the ftp stuff for BarotnphillipsOrg and Rpi and replaced it with
-// phpseclib3 to do ssh2.
-// I have placed my id_rsa private key in the /var/www directory. This may not be completly
-// safe but it is probalby OK.
+// IMPORTANT NOTE
+//  This file uses bartonlp.com/otherpages/js/webstats.css.
+//  This keeps anyone using the browser.
+
+if (!in_array($remoteAddress, ['127.0.0.1', '::1'], true)) {
+  http_response_code(403);
+  echo "<h1>You can't do this!</h1>";
+  exit('Forbidden');
+}
+
+$remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+
+// Read the rest of the code.
 
 $_site = require_once(getenv("SITELOADNAME"));
+// We do not use noTrack or noGeo!
 $_site->noTrack = true;
 $_site->noGeo = true;
+
 ErrorClass::setDevelopment(true);
 
-// BLP 2023-09-18 - Use the phpseclib3
-
-use phpseclib3\Net\SSH2;
-use phpseclib3\Crypt\PublicKeyLoader;
-
-// Ajax from CRON job /var/www/bartonlp/scrits/update-analysis.sh which is run via all-cron.sh
+// Ajax from CRON job /var/www/bartonlp/scrits/update-analysis.sh which is run via crontab.
 
 if($thisSite = $_GET['siteupdate']) {
   //error_log("_site: " . print_r($_site, true));
 
   $S = new Database($_site);
+
+  $oldMask = error_reporting();
+  error_reporting($oldMask & ~E_WARNING);
+
   $S->isMeFalse = true; // BLP 2022-08-06 - This is because isBot() does an isMe()
   getAnalysis($S, $thisSite);
   exit();
 }
 
-/*
-function goaway():void {
-  global $_site, $S;
+// This is run the table. It is run two times.
 
-  if(!$S) {
-    $S = new $_site->className($_site);
-  }
-  
-  //$S->banner = "<h1>You Got Here Wrongly</h1>";
-  $S->css = "h1,h2 { text-align: center; }";
-  
-  [$top, $footer] = $S->getPageTopBottom();
-
-  echo <<<EOF
-$top
-<div id="content">
-<h1>You Got Here Wrongly</h1>
-<h2>You should not try to use this directly.<br>It should only be called from <b>WebStats</b><br>
-<a href="/">Go to our home page</a></h2>
-</div>
-$footer
-EOF;
-  exit();
-}
-*/
-
-// POST from https://bartonphillips.net/analysis/{$site}-analysis.i.txt.
-// This uses the 'site' value to find another $site.
-/*
-if(isset($_POST['site'])) {
-  if($_POST['blp'] != '8653') goaway();
-  
-  $S = new $_site->className($_site);
-
-  $S->title = "Analysis";
-
-  // BLP 2021-03-24 -- remove yahoo stuff added westats.css
-  $S->link = <<<EOF
-  <link rel="stylesheet" href="https://bartonphillips.net/css/webstats.css">
-  <link rel="stylesheet" href="https://bartonphillips.net/css/newtblsort.css">
-EOF;
-
-  $S->h_script = <<<EOF
-  <script src="https://bartonphillips.net/tablesorter-master/dist/js/jquery.tablesorter.min.js"></script>
-EOF;
-  
-  $S->h_inlineScript = <<<EOF
-jQuery(document).ready(function($) {
-  $.tablesorter.addParser({
-    id: 'strnum',
-    is: function(s) {
-          return false;
-    },
-    format: function(s) {
-          s = s.replace(/,/g, "");
-          return parseInt(s, 10);
-    },
-    type: 'numeric'
-  });
-
-  $("#os1, #os2, #browser1, #browser2")
-    .tablesorter({ headers: { 1: {sorter: 'strnum'}, 2: {sorter: false}, 3: {sorter: false}}, sortList: [[1,1]]})
-    .addClass('tablesorter');
-});
-EOF;
-
-  $S->css = <<<EOF
-body {
-  margin: 1rem;
-}
-button {
-  font-size: 1rem;
-  border-radius: .5rem;
-}
-.scrolling {
-  overflow-x: auto;
-}
-EOF;
-
-  $site = $_POST['site'] ?? 'ALL';
-  
-  $S->banner = "<h1 id='analysis-info'>Analysis Information for $site</h1>";
-
-  [$top, $footer] = $S->getPageTopBottom();
-
-  $analysis = file_get_contents("/var/www/bartonphillips.net/analysis/$site-analysis.i.txt");
-
-  echo <<<EOF
-$top
-<div id="content">
-$analysis
-</div>
-$footer
-EOF;
-  exit();
-}
-
-goaway();
-*/
-
-// BLP 2022-03-27 - New version of maketable.
-
-function maketable2(string $sql, Database $S):array {
+function maketable(string $sql, Database $S):array {
   $total = [];
   $counts = [];
   
@@ -155,7 +64,7 @@ function maketable2(string $sql, Database $S):array {
 
     // BLP 2023-10-29 - if there is NO AGENT then this is a bot.
     
-    if(empty($agent) || $S->isBot($agent)) {
+    if(empty($agent) || isBot($agent)) {
       // Yes so this is a bot.
 
       $counts['os']['ROBOT'] += $count;
@@ -296,11 +205,11 @@ function getAnalysis(Database $S, string $site='ALL'):void {
   // in cleanuptables.php which is run from cron. See crontab -l and
   // /var/www/bartonlp/scripts/cleanuptables.php for details.
 
-  // Set up $sql for maketable2.
+  // Set up $sql for maketable.
   
   $sql = "select agent, count, ip from $S->masterdb.logagent where ip not in($ips)$where1";
   
-  [$totals, $counts] = maketable2($sql, $S); // Uses $sql from above!
+  [$totals, $counts] = maketable($sql, $S); // Uses $sql from above!
 
   // Now we get only 60 days worth of data.
   
@@ -312,12 +221,12 @@ function getAnalysis(Database $S, string $site='ALL'):void {
   
   $sinceDate = $S->fetchrow('num')[0]; // Header date for the right hand section, entries from 60 days ago till now.
 
-  // Set up for maketable2.
+  // Set up for maketable.
   
   $sql = "select agent, count, ip from $S->masterdb.logagent ".
          "where created >= current_date() - interval $days day and ip not in ($ips)$where1";
 
-  [$totals2, $counts2] = maketable2($sql, $S); // Uses $sql from above!
+  [$totals2, $counts2] = maketable($sql, $S); // Uses $sql from above!
 
   // These two arrays will hold the html. The rows are added to ${$k} where $k is 'os' or 'browser'
   
@@ -391,7 +300,7 @@ EOF;
       } else {
         $percent = number_format($vv/($totals2[$k][0])*100, 2);
       }
-      if(empty($percent2)) {
+      if($totals2[$k][1] == 0) {
         $percent2 = number_format(0, 2);
       } else {
         $percent2 = number_format($vv/($totals2[$k][1])*100, 2);
@@ -472,7 +381,6 @@ EOF;
 
   $analysis_dir = "/var/www/bartonphillips.net/analysis/";
 
-  // BLP 2023-10-01 - The site lives on my server and not on a remote site.
   // If the directory does not exist create it.
     
   if(file_exists($analysis_dir) === false) {

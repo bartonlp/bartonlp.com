@@ -5,7 +5,7 @@
 
 'use strict';
 
-const DEBUG = false; // BLP 2023-10-17 - if true we do the debug_performanceObserver function.
+const DEBUG = false; // If true we do the debug_performanceObserver function.
 
 const flags = {all: false, webmaster: false, bots: false, ip6: true};
 const ajaxurl = 'https://bartonlp.com/otherpages/webstats-ajax.php'; // URL for all ajax calls.
@@ -22,22 +22,17 @@ function debug_performanceObserver() {
   try {
     // Create the performance observer.
     const po = new PerformanceObserver((list) => {
-      //console.log("list: ", list);
-
       for(const entry of list.getEntries()) {
-      // Logs all server timing data for this response
-      //console.log("entry: ", entry);
         let date = entry.serverTiming[0];
         let time = entry.serverTiming[1];
         console.log('Server Timing: date='+ date.description + ', time=' + time.duration / 1e6);
       }
     });
     // Start listening for navigation entries to be dispatched.
-
     po.observe({type: 'navigation', buffered: true});
   } catch (e) {
     // Do nothing if the browser doesn't support this API.
-    console.log("ERROR: ", e);
+    console.log("ERROR PerformanceObserver: ", e);
   }
   try {
     const po1 = new PerformanceObserver(list => {
@@ -140,12 +135,10 @@ function calcAv() {
     const seconds = timeToSeconds(t);
     
     if(seconds == '' || seconds == 0 || (typeof seconds == 'undefined')) {
-      //console.log("t:", t);
       return true; // Continue, don't count blank
     }
 
     if(seconds > 7200) {
-      //console.log("Don't count: " + t);
       return true; // Continue if over two hours 
     }
     cnt++;
@@ -178,6 +171,7 @@ function getcountry() {
     }
   });
 
+  console.log("***** ar: ", ar);
   // we have made ipval true so we do not have duplicate
 
   ar = JSON.stringify(Object.keys(ar)); // get the key which is ipval and make a string like '["123.123.123.123", "..."', ...]'
@@ -198,7 +192,7 @@ function getcountry() {
       });
     },
     error: function(err) {
-      console.log("ERROR:", err);
+      console.log("ERROR list:", err);
     }
   });
 }
@@ -297,35 +291,14 @@ function ipaddress(e, self) {
 
         removeAll();
 
-        table.append("<div id='FindBot' style='position: absolute;top: "+ypos+"px;left:"+xpos+"px;"+
-                     "background-color: white; border: 5px solid black;padding: 10px'>"+
-                     data+"</div>");
+        table.append("<div id='FindBot'>"+data+"</div>");
+        $("#FindBot").css({
+          top: ypos+"px",
+          left: xpos+"px"
+        });
       },
       error: function(err) {
-        console.log(err);
-      }
-    });
-  } else { // No alt.
-    $.ajax(ajaxurl, {
-      data: {page: 'findbot', ip: ip},
-      type: "post",
-      success: function(data) {
-        removeAll();
-
-        $("<div id='FindBot' style='position: fixed;top: 10px; "+
-            "background-color: white; border: 5px solid black;padding: 10px'>"+
-            data+"</div>").appendTo("body");
-
-        if($("#FindBot").height() > window.innerHeight) {
-          removeAll();
-
-          $("<div id='FindBot' style='position: absolute;top: "+bottom+"px; "+
-              "background-color: white; border: 5px solid black;padding: 10px'>"+
-              data+"</div>").appendTo("body");
-        }
-      },
-      error: function(err) {
-        console.log(err);
+        console.log("ERROR curl: ", err);
       }
     });
   }
@@ -448,7 +421,7 @@ function gettracker() {
       });
       
     }, error: function(err) {
-      console.log(err);
+      console.log("ERROR gettracker: ", err);
     }
   });
 }
@@ -457,7 +430,8 @@ function gettracker() {
 
 jQuery(document).ready(function($) {
   if(DEBUG) debug_performanceObserver();
-
+  $("#outer").hide();
+  
   $("body").on("click", function(e) {
     removeAll();
   });
@@ -572,7 +546,7 @@ jQuery(document).ready(function($) {
       human = robots;
       xpos = pos.left + 150;
     } else {
-      console.log("human:", human);
+      console.log("ERROR human:", human);
       e.stopPropagation();
       return;
     }
@@ -588,10 +562,12 @@ jQuery(document).ready(function($) {
 
     // Now append FindBot to the table.
 
-    table.append("<div id='FindBot' style='position: absolute; top: "+ypos+"px; left: "+xpos+"px; "+
-                 "background-color: white; border: 5px solid black; "+
-                 "padding: 10px;'>"+h+"</div>");
-
+    table.append("<div id='FindBot'>"+h+"</div>");
+    $("#FindBot").css({
+      top: ypos+"px",
+      left: xpos+"px"
+    });
+    
     if(table.attr('id') == "tracker") {
       // For tracker recalculate the xpos based on the size of the
       // FindBot item.
@@ -664,15 +640,17 @@ jQuery(document).ready(function($) {
             }
             removeAll();
 
-            table.append("<div id='FindBot' style='position: absolute;top: "+ypos+"px;left:"+xpos+"px;"+
-                         "background-color: white; border: 5px solid black;padding: 10px'>"+
-                         items+"</div>");
+            table.append("<div id='FindBot'>"+items+"</div>");
+            $("#FindBot").css({
+              top: ypos+"px",
+              left: xpos+"px"
+            });
             if(cnt == 1) {
               $("#FindBot .item").trigger('click');
             }
           },
           error: function(err) {
-            console.log("ERROR:", err);
+            console.log("ERROR fingerToGps:", err);
           }
         });
         e.stopPropagation();
@@ -723,9 +701,11 @@ jQuery(document).ready(function($) {
       if($(this).text()) {
         // Display a pop up to show the full text of the field.
         
-        $("#tracker").append("<div id='Overflow' style='position: absolute; top: "+ypos+"px; left: "+xpos+"px; "+
-                             "background-color: white; border: 5px solid black; "+
-                             "padding: 10px;'>"+$(this).text()+"</div>");
+        $("#tracker").append("<div id='Overflow'>"+$(this).text()+"</div>");
+        $("#Overflow").css({
+          top: ypos+"px",
+          left: xpos+"px"
+        });
         e.stopPropagation()
       };
     };
@@ -762,7 +742,7 @@ jQuery(document).ready(function($) {
         l = "50%";
       }
     }
-    console.log("top="+t+", left="+l);
+    //console.log("top="+t+", left="+l);
 
     if($("#tracker #outer").length == 0) {
       $("#tracker tbody").append($("#outer"));

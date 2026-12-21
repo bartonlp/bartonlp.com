@@ -1,0 +1,63 @@
+<h2>Analysis Information for jt-lawnservice.com</h2>
+<p class="h-update">Last updated 2026-12-20 00:14:02 EST.</p>
+<p>These tables show the number and percentage of Operating Systems and Browsers.<br>
+The Totals show the number of Records and Counts for the entire table and the last N days.<br>
+The two sets of tables give you an idea
+of how the market is trending.</p>
+<p>These table are created from the 'logagent' table and ROBOTs are via the 'bots' table.</p>
+<div class="scrolling">
+<table id="CompareTbl">
+<thead>
+  <tr>
+    <th>
+      From: 2025-04-19 09:00:04<br>
+      Total Count: 72,721
+    </th>
+    <th>
+      First Record: 2026-10-21 02:17:47<br>
+      Total Count: 1,228
+    </th>
+  </tr>
+</thead>
+<tbody>
+  <!-- OS rows -->
+  <tr class="HeaderRow"><th>OS All</th><th>OS Last 60 Days</th></tr>
+  <tr>
+    <td class="AlignTop">
+<table id='os1' class='pure-table pure-table-bordered pure-table-striped'>
+<thead>
+<tr><th>Os</th><th>Count</th><th>%</th><th>% less Bots</th></tr>  
+</thead>  
+<tbody>  <tr><td>ROBOT</td><td>36,144</td><td>49.70</td><td></td></tr><tr><td>iPhone</td><td>19,857</td><td>27.31</td><td>54.29</td></tr><tr><td>Windows</td><td>8,650</td><td>11.89</td><td>23.65</td></tr><tr><td>Unix/Linux/BSD</td><td>2,305</td><td>3.17</td><td>6.30</td></tr><tr><td>Macintosh</td><td>3,618</td><td>4.98</td><td>9.89</td></tr><tr><td>AndroidPhone</td><td>735</td><td>1.01</td><td>2.01</td></tr><tr><td>Other</td><td>1,274</td><td>1.75</td><td>3.48</td></tr><tr><td>CrOS</td><td>36</td><td>0.05</td><td>0.10</td></tr><tr><td>Android</td><td>54</td><td>0.07</td><td>0.15</td></tr><tr><td>iPad</td><td>48</td><td>0.07</td><td>0.13</td></tr></tbody></table>
+    </td>
+
+    <td class="AlignTop">
+<table id='os2' class='pure-table pure-table-bordered pure-table-striped'>
+<thead>
+<tr><th>Os</th><th>Count</th><th>%</th><th>% less Bots</th></tr>  
+</thead>  
+<tbody>  <tr><td>ROBOT</td><td>842</td><td>68.57</td><td></td></tr><tr><td>Windows</td><td>207</td><td>16.86</td><td>53.63</td></tr><tr><td>Other</td><td>54</td><td>4.40</td><td>13.99</td></tr><tr><td>iPhone</td><td>11</td><td>0.90</td><td>2.85</td></tr><tr><td>AndroidPhone</td><td>16</td><td>1.30</td><td>4.15</td></tr><tr><td>Macintosh</td><td>76</td><td>6.19</td><td>19.69</td></tr><tr><td>Unix/Linux/BSD</td><td>20</td><td>1.63</td><td>5.18</td></tr><tr><td>Android</td><td>1</td><td>0.08</td><td>0.26</td></tr><tr><td>iPad</td><td>1</td><td>0.08</td><td>0.26</td></tr></tbody></table>
+    </td>
+  </tr>
+  <!-- Browser rows -->
+  <tr class="HeaderRow"><th>Browser All</th><th>Browser Last 60 Days</th></tr>
+  <tr>
+    <td class="AlignTop">
+<table id='browser1' class='pure-table pure-table-bordered pure-table-striped'>
+<thead>
+<tr><th>Browser</th><th>Count</th><th>%</th><th>% less Bots</th></tr>  
+</thead>  
+<tbody>  <tr><td>ROBOT</td><td>36,144</td><td>49.70</td><td></td></tr><tr><td>Safari</td><td>21,491</td><td>29.55</td><td>58.76</td></tr><tr><td>Chrome</td><td>12,743</td><td>17.52</td><td>34.84</td></tr><tr><td>Firefox</td><td>1,646</td><td>2.26</td><td>4.50</td></tr><tr><td>MS-Edge</td><td>552</td><td>0.76</td><td>1.51</td></tr><tr><td>MsIe</td><td>118</td><td>0.16</td><td>0.32</td></tr><tr><td>Opera</td><td>27</td><td>0.04</td><td>0.07</td></tr></tbody></table>
+    </td>
+
+    <td class="AlignTop">
+<table id='browser2' class='pure-table pure-table-bordered pure-table-striped'>
+<thead>
+<tr><th>Browser</th><th>Count</th><th>%</th><th>% less Bots</th></tr>  
+</thead>  
+<tbody>  <tr><td>ROBOT</td><td>842</td><td>68.57</td><td></td></tr><tr><td>Chrome</td><td>318</td><td>25.90</td><td>82.38</td></tr><tr><td>Safari</td><td>30</td><td>2.44</td><td>7.77</td></tr><tr><td>MS-Edge</td><td>6</td><td>0.49</td><td>1.55</td></tr><tr><td>Firefox</td><td>32</td><td>2.61</td><td>8.29</td></tr></tbody></table>
+    </td>
+  </tr>
+</tbody>
+</table>
+</div>

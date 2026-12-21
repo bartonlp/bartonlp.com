@@ -1,5 +1,7 @@
 <?php
 // Log CSP violation reports
+// This file is the log (csp-errors.log) at the end of the page.
+
 $ip = $_SERVER['REMOTE_ADDR'];
 $host = $_SERVER['HTTP_HOST'];
 $page = $_SERVER['PHP_SELF'];
@@ -34,10 +36,12 @@ if (!property_exists($data, 'csp-report')) {
     error("cspreport.php: Received non-CSP report data from $ip");
     die("cspreport.php: Not a valid CSP report.");
 }
-$date = date("Y-m-d H:i:s");
+
+date_default_timezone_set('America/New_York');
+$date = date("Y-m-d H:i:s T");
 
 // Log the CSP violation
-error("$date: ip=$ip, site=$host, page=$page, agent=$agent " . print_r($data, true));
+error("$date, ip=$ip, site=$host, page=$page, agent=$agent " . print_r($data, true));
 
 echo "CSP report received.\n";
 

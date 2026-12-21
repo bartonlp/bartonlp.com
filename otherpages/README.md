@@ -28,10 +28,10 @@ must be symlinked into the parent's directory because they need information in t
     aboutwebsite.php
     analysis.php
     goto.php
-    <span class='red'>geoAjax.php
+    geoAjax.php
     getcookie.php
     robots.php
-    sitemap.php</span>
+    sitemap.php
     mysitemap.json  **contains information needed by the above files.
 </code>
 </pre>

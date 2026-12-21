@@ -1,3 +1,0 @@
-# I need this in this directory. The .htaccess in the main directory does not work on this directory
-Options +Includes +Indexes
-RewriteRule ^csstest-(.*)\.css$ https://bartonlp.com/otherpages/tracker.php?id=$1&page=csstest [L,QSA]

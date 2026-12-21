@@ -9,27 +9,11 @@ $S = new SiteClass($_site);
 // check for subdomain. This doesn't need to be rigorous as we will Never have a multiple
 // subdomain like en.test.domain.com. At most we might have www. or mpc.
 
-$webdomain = $_GET['domain'];
+$webdomain = $_GET['domain'] ?? null;
 
 if(empty($webdomain)) {
-  $S->sql("insert into $S->masterdb.badplayer (ip, site, botAs, type, errno, errmsg, agent, created, lasttime) ".
-          "values('$S->ip', '$S->siteName', 'counted', 'ABOUTWEBSITE', '-202', ".
-          "'No site or domain provided', '$S->agent', now(), now())");
-
-  error_log("aboutwebsite.php NO_SITE_OR_WEBDOMAIN: ip=$S->ip, \$S->webdomain='$S->domain'/*, agent=$S->agent");
-
-  echo <<<EOF
-<!DOCTYPE html>
-<head>
-<title>Go Away</title>
-<meta name='robots' content='noindex'>
-</head>
-<body>
-<h1>NOT AUTHORIZED</h1>
-</body>
-</html>
-EOF;
-  exit();
+  throw new \RuntimeException("aboutwebsite.php no webdomain: ip=$S->ip, \$S->sitename='$S->siteName', ".
+                              "agent=$S->agent, ". __LINE__);
 }
 
 $prefix = $_SERVER['HTTPS'] == "on" ? 'https://' : 'http://';

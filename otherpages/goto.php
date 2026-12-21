@@ -1,32 +1,30 @@
 <?php
-// BLP 2021-03-10 -- Proxy by passes all of the tracker.php and tracker.js logic. It writes a
-// special string into the 'site' field ($S->siteName . "Proxy") to identify this behavior.
-// This is a proxy for the gitHub and others. It takes the query string and logs both counter2 and
+// Proxy by passes all of the tracker.php and tracker.js logic. It writes a
+// special string into the 'site' field ("$S->siteName-Proxy") to identify this behavior.
+// This is a proxy for the gitHub and others. It takes the query string and logs 
 // tracker info and then redirects to the query string.
-  
 $_site = require_once getenv("SITELOADNAME");
-ErrorClass::setDevelopment(true);
-
-// These override anything in mysitemap.json.
 
 $_site->count = false; // Don't count
 $_site->noTrack = true; // don't track anything as we do it here.
 $_site->nofooter = true;; // we want the no footer.
 $_site->noGeo = true; // No geo as we do it here in inlineScript.
 
-$S = new $_site->className($_site);
+$S = new SiteClass($_site);
+header('Cache-Control: no-store'); // Not used $S->checkPageVersion();
 
-// AJAX from inlineScript.
+function handlePost($S): void {
+  $tracker = $_POST['tracker'] ?? '';
+  $visitor = $_POST['visitor'] ?? '';
+  $err = $_POST['err'] ?? '';
+  $query = $_POST['query'] ?? '';
 
-if($_POST['page'] == 'finger') {
-  extract($_POST); // tracker, visitor=visitorId, agent, err, ip, query
+  $agent = $S->agent;
+  $ip = $S->ip;
 
   // Put info into tracker.
-
   $java = TRACKER_GOTO;
 
-  //error_log("goto.php visitor=$visitor");
-  
   if($visitor) { // This could be a finger or '' if a bot.
     if($S->isBot) {
       $java |= TRACKER_BOT;
@@ -42,13 +40,12 @@ if($_POST['page'] == 'finger') {
              ":page"=>$tracker,
              ":finger"=>$visitor,
              ":ip"=>$ip,
+             ":agent"=>$agent,
              ":java"=>$java,
             ];
   
   $S->sql($sql, $params);
   
-  error_log("GOTO-$err: ip=$ip, site=$S->siteName, trackerSite=$tracker, finger=$visitor, ".
-            "isJavaScript=" . dechex($java) . ", query=$query, agent=$agent, line=". __LINE__);
   echo "OK";
   exit();
 }
@@ -56,12 +53,31 @@ if($_POST['page'] == 'finger') {
 // Check if secret code is set.
 
 function checkUser($S) {
-  global $params;
-  
-  $query = $_SERVER['QUERY_STRING'];
-  $query = preg_replace("~blp=ingrid&~", '', $query, -1, $c); // limit = -1 (no limit), $c is the count of replacements
-  //$c = null; // For testing
-  // $c is 1 if 'blp=ingrid&' was replaced with ''
+  // Check the secret code.
+
+  $c = ($_GET['blp'] ?? '') === 'ingrid';
+
+  // Get the destination URL.
+
+  if(isset($_GET['url'])) {
+    // New format.
+    $query = $_GET['url'];
+  } else {
+    // Original format.
+    $query = $_SERVER['QUERY_STRING'] ?? '';
+    $query = preg_replace('~^blp=ingrid&~', '', $query);
+  }
+
+  // Validate the destination.
+
+  $c = $c &&
+       is_string($query) &&
+       filter_var($query, FILTER_VALIDATE_URL) !== false &&
+       in_array(parse_url($query, PHP_URL_SCHEME), ['http', 'https'], true);
+
+  if(!is_string($query)) {
+    $query = '';
+  }
   
   if(!$c) { // $c is not 1
     $java = TRACKER_GOTO | TRACKER_GOAWAY;
@@ -90,90 +106,110 @@ function checkUser($S) {
   return [$query, $msg, $err];
 };
 
-[$query, $msg, $err] = checkUser($S);
+function handleGet($S): void {
+  [$query, $msg, $err] = checkUser($S);
+  $query = substr($query, 0, 254); // Make sure it is only 254 character long
+  $trackersite = substr($_SERVER['REQUEST_URI'], 0, 250);
+  
+  // Because 'count' and 'noTrack' SiteClass does not count. We do the counting for
+  // counter and tracker here.
+  // The 'site' in counter will have Proxy added to the $S->siteName.
 
-$query = substr($query, 0, 254); // Make sure it is only 254 character long
-$query = escapeapos($query); // Make sure there are no ' etc.
+  $site = "$S->siteName-Proxy"; // Add Proxy to the site name.
 
-// Because 'count' and 'noTrack' SiteClass does not count. We do the counting for
-// counter and tracker here.
-// The 'site' in counter will have Proxy added to the $S->siteName.
+  $real = $S->isBot ? 0 : 1;
 
-$site = $S->siteName . "Proxy"; // Add Proxy to the site name.
+  $sql = "insert into $S->masterdb.counter (filename, site, count, realcnt, lasttime) ".
+         "values(:filename, :site, 1, :realcnt, now()) ".
+         "on duplicate key update count=count+1, realcnt=realcnt+:increment, lasttime=now()";
 
-[$bot, $real, $count] = $S->isBot ? [1,0,0] : [0,1,1];
+  $params = [
+             ":filename"=>$trackersite,
+             ":site"=>$site,
+             ":realcnt"=>$real,
+             ":increment"=>$real,
+            ];
 
-$trackersite = substr($_SERVER['REQUEST_URI'], 0, 250); // This is the site that called this.
+  $S->sql($sql, $params);
 
-$sql = "insert into $S->masterdb.counter (filename, site, count, realcnt, lasttime) ".
-       "values(:filename, :site, 1, $bot, now()) ".
-       "on duplicate key update count=count+1, realcnt=realcnt+$real, lasttime=now()";
+  $S->title = "GOTO";
+  $S->banner = $err == "OK" ? "<h1>Redirect Page</h1>" : "<h1>You Did Not Come From My Home Page</h1>";
+  $S->css = "h1 { text-align: center }";
 
-$params = [
-           ":filename"=>$trackersite,
-           ":site"=>$site,
-          ];
+  // Set up javascript. Add the variables. Do the promise then do it and ajax to this file.
 
-$S->sql($sql, $params);
+  $jsData = json_encode([
+                         'tracker' => $trackersite,
+                         'err' => $err,
+                         'query' => $query,
+                        ],
+                        JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
+                       );
 
-$agent = $S->agent;
-$ip = $S->ip;
+  $S->h_inlineScript = <<<EOF
+const {tracker, err, query} = $jsData;
 
-$S->title = "GOTO";
-$S->banner = $err == "OK" ? "<h1>Redirect Page</h1>" : "<h1>You Did Not Come From My Home Page</h1>";
-$S->css = "h1 { text-align: center }";
+async function gotoPage() {
+  try {
+    // Get the browser fingerprint.
 
-// Set up javascript. Add the variables. Do the promise then do it and ajax to this file.
+    const FingerprintJS = await import('https://openfpcdn.io/fingerprintjs/v3');
+    const fp = await FingerprintJS.load();
+    const result = await fp.get();
+    const visitorId = result.visitorId || '';
 
-$S->h_inlineScript = <<<EOF
-const tracker = "$trackersite", agent = "$agent", ip = "$ip", err = "$err", query = "$query";
+    console.log("Visitor:", visitorId);
 
-const fpPromise = import('https://openfpcdn.io/fingerprintjs/v3')
-.then(FingerprintJS => FingerprintJS.load());
+    // Send the tracking information to PHP.
 
-// Get the visitor identifier (fingerprint) when you need it.
-
-fpPromise
-.then(fp => fp.get())
-.then(result => {
-  // This is the visitor identifier:
-  const visitorId = (result.visitorId == '') ? null : result.visitorId;
-
-  console.log("visitor: ", visitorId);
-  $.ajax({
-    url: "goto.php",
-    data: {
+    const params = new URLSearchParams({
       page: 'finger',
       tracker: tracker,
       visitor: visitorId,
-      agent: agent,
       err: err,
-      ip: ip,
       query: query
-    },
-    type: 'post',
-    success: function(data) {
-      console.log("return: " + data);
-      // If we did NOT have an error redirect the query.
-      
-      if(err == "OK") {
-        setTimeout(function(){
-          window.location.href = query;
-        }, 10) // redirect in 10 seconds
-      }
-    },
-    error: function(err) {
-      console.log(err);
-      $("header h1").html("<h1>Ajax Error</h1>");
-    }
-  });
-});
-EOF;
-   
-[$top, $footer] = $S->getPageTopBottom();
+    });
 
-echo <<<EOF
+    const response = await fetch("goto.php", {
+      method: "POST",
+      body: params
+    });
+
+    if(!response.ok) {
+      throw new Error("HTTP Error: " + response.status);
+    }
+
+    const data = await response.text();
+
+    console.log("Return:", data);
+
+    // Redirect to the destination.
+
+    if(err === "OK") {
+      window.location.href = query;
+    }
+  } catch(error) {
+    console.error("GOTO Error:", error);
+    document.querySelector("header h1").textContent = "GOTO Error";
+  }
+}
+
+gotoPage();
+EOF;
+
+  [$top, $footer] = $S->getPageTopBottom();
+
+  echo <<<EOF
 $top
 $msg
 $footer
 EOF;
+};
+
+// Main program.
+
+if(($_POST['page'] ?? null) === 'finger') {
+  handlePost($S);
+} else {
+  handleGet($S);
+}
