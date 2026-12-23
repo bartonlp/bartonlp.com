@@ -15,49 +15,53 @@ $WEBSTATS_DEBUG = false;
 
 $_site = require_once getenv("SITELOADNAME");
 ErrorClass::setDevelopment(true);
-$S = new SiteClass($_site);
 
 // Gather info in case of an error.
 
+$S = new SiteClass($_site);
+
+// Handle the POST from the selection form.
+
 if(isset($_POST['submit'])) {
-  $site = $_POST['site']; // site is the siteName!
+  $site = $_POST['site'];
   header("location: webstats.php?blp=8653&site=$site");
   exit();
 }
 
-// Check for $_GET['site'] 
+// Check for magic 'blp'.
 
-if($site = ($_GET['site'] ?? null)) { 
-  if(str_contains($site, "http")) { 
-    $site = basename($site);
-    throw new \RuntimeException("webstat.php ERROR: 'site' should not have http, site=$site, REMOVED line=". __LINE__);
-  }
-  
-  $site = "/var/www/$site";
+$blp = $_GET['blp'] ?? '';
 
-  // Get the mysitemap.json from the siteDomain that called webstats.
-  // We want the siteName and memberTable info only.
-  // This sets up the siteName for the selected site.
-
-  // This can be an error due to file_get_contents.
-  $s = json_decode(stripComments(file_get_contents("$site/mysitemap.json")));
-
-  $_site->siteName = $s->siteName ?? null; // Get the siteName
-  $_site->memberTable = $s->memberTable ?? null; // and memberTable
-
-  $specialDate = $_GET['date'] ?? null;
-} else {
-  // $_GET['site'] not set. NO $site
-  
-  throw new \RuntimeException("webstats.php: no site, line=". __LINE__);
+if($blp !== '8653') {
+  throw new \RuntimeException("webstats.php: NO SECRET ($blp), line=" . __LINE__);
 }
 
-// Check for magic 'blp'. If not found check if one of my recent ips. If not justs 'Go Away'
-// The magic comes only from adminsites.php or aboutwebsite.php
+// Check for $_GET['site'] 
 
-if(($_GET['blp'] ?? '') !== '8653') {
-  throw new \RuntimeException("webstats.php: NO SECRET ({$_GET['blp']}), line= " . __LINE__);
-} 
+$allowedSites = [
+                 'bartonlp.org',
+                 'bartonphillips.com',
+                 'swam.us',
+                 'bonnieburch.com',
+                 'bonnieburch.com/marathon',
+                 'bartonphillips.net',
+                 'jt-lawnservice.com'
+                ];
+
+$site = $_GET['site'] ?? '';
+
+if(!in_array($site, $allowedSites, true)) {
+  throw new \RuntimeException("webstats.php: Invalid site ($site), line=" . __LINE__);
+}
+
+$site = "/var/www/$site";
+
+$s = json_decode(stripComments(file_get_contents("$site/mysitemap.json")));
+
+$_site->siteName = $s->siteName ?? null;
+$_site->memberTable = $s->memberTable ?? null;
+
+$specialDate = $_GET['date'] ?? null;
 
 if($WEBSTATS_DEBUG) $hrStart = hrtime(true);
 
@@ -77,22 +81,13 @@ try {
                               " line=". __LINE__);
 }
 
-// Now we finally have $S from SiteClass so we can check if this is a bot.
-// At this point I know that blp==8653
-
-if($_GET['blp'] != '8653' && $S->isBot) {
-  $hexBotAsBits = dechex($S->botAsBits);
-  throw new \RuntimeException("webstats.php: BOT_RESTRICTED: ".
-                              "blp={$_GET['blp']}, botAsBits=$hexBotAsBits, line=" . __LINE__);
-}
+$T = new dbTables($S); // My table class
 
 $today = date("Y-m-d");
 
 // Get the fingerprints from the myfingerprints.php file.
 
 $myfingerprints = require_once "/var/www/bartonphillips.net/myfingerprints.php";
-
-$T = new dbTables($S); // My table class
 
 // The geo fix up.
 $mygeofixup = function(&$cellStr, &$row) use ($today, $myfingerprints) {
@@ -117,19 +112,25 @@ $sql = "select lat, lon, finger, ip, created, lasttime ".
 
 $params = [':site'=>$S->siteName];
 
-$tbl = $T->maketable($sql, ['callback'=>$mygeofixup,
+$mygeo = $T->maketable($sql, ['callback'=>$mygeofixup,
                             'prefix'=>'geo_',
                             'attr'=>['id'=>'mygeo', 'border'=>'1'],
                            ], true, $params
                     );
 
-if($tbl === false) {
-  throw new \RuntimeException("webstats.php: geo \$T === false, line=" . __LINE__);
+if($mygeo === false) {
+  $mygeo = "<h3 class='noNewData'>No Geographic Data</h3>";
+} else {
+  $mygeo = $mygeo[0] ?? '';
+  $mygeo =<<<EOF
+<div class="scrolling">
+$mygeo
+</div>
+EOF;
 }
-$tbl = $tbl[0] ?? '';
 
 $geotbl = <<<EOF
-<h2 id="table9">From table <i>geo</i></h2>
+<h2 id="table6">From table <i>geo</i></h2>
 <a href="#analysis-info">Next</a>
 <div id="geotable">
   <div id="outer">
@@ -137,52 +138,48 @@ $geotbl = <<<EOF
     <button id="removemsg">Click to remove map image</button>
   </div>
   <p id="geomsg"></p>
-  <div class="scrolling">
-  $tbl
-  </div>
+  $mygeo
 </div>
 EOF;
-
-$geoTable = "<li><a href='#table9'>Goto Table: geo</a></li>";
 
 // blpphone fix up
 $blpphone = function(&$cellStr, &$row) {
   $home = ($row['myIp'] == '195.252.232.86') ? 'home' : 'inmyip';
-
   $cellStr = preg_replace("~(<td class='blp_myIp)'>~", "$1 $home'>", $cellStr);
 };
 
 $sql = "select myip as myIp, createtime as Created, lasttime as Last from $S->masterdb.myip order by lasttime";
 
-$tbl = $T->maketable($sql, ['callback'=>$blpphone, 'prefix'=>'blp_', 'attr'=>['id'=>'blpid', 'border'=>'1']], true);
+$myip = $T->maketable($sql, ['callback'=>$blpphone, 'prefix'=>'blp_', 'attr'=>['id'=>'blpid', 'border'=>'1']], true);
 
-if($tbl === false) {
-  throw new \RuntimeException("webstats.php: \$tbl === false, " . __LINE__);
+if($myip === false) {
+  throw new \RuntimeException("webstats.php: \$myip === false, " . __LINE__);
 }
 
-$tbl = $tbl[0] ?? '';
+$myip = $myip[0] ?? '';
 
 $creationDate = date("Y-m-d H:i:s T");
 
-if(!$tbl) {
-  $tbl = "<h2 class='noNewData'>No New Data Today</h2>";
+if(!$myip) {
+  $myip = "<h2 class='noNewData'>No New Data Today</h2>";
 }
-            
+
 $page = <<<EOF
 <hr/>
-<h2>From table <i>myip</i></h2>
+<h2 id="table1">From table <i>myip</i></h2>
+<a href="#table2">Next</a>
 <p>These are the IP Addresses used by the Webmaster.<br>
 When these addresses appear in the other tables they are in
 <span class="black-green">BLACK</span>
 or <span id="white-green">WHITE</span> if my home IP.</p>
-$tbl
+$myip
 EOF;
 
 // logagentCallback
 $logagentCallback = function(&$cellStr, &$row) {
-  $ip = escapeapos($row['IP']);
+$ip = escapeapos($row['IP']);
 
-  $cellStr = preg_replace("~(<td class='log_IP'>)~", "$1<span>$ip</span><", $cellStr);
+$cellStr = preg_replace("~(<td class='log_IP'>)~", "$1<span>$ip</span><", $cellStr);
 };
 
 $sql = "select ip as IP, agent as Agent, finger as Finger, ".
@@ -193,139 +190,107 @@ $sql = "select ip as IP, agent as Agent, finger as Finger, ".
 
 $params = [':site'=>$S->siteName];
 
-$tbl = $T->maketable($sql, ['callback'=>$logagentCallback,
-                            'prefix'=>'log_',
-                            'attr'=>['id'=>'logagent', 'border'=>'1'],
-                           ], true, $params
-                    );
+$logagent = $T->maketable($sql, ['callback'=>$logagentCallback,
+                                 'prefix'=>'log_',
+                                 'attr'=>['id'=>'logagent', 'border'=>'1'],
+                                ], true, $params
+                         );
 
-if($tbl === false) {
-  throw new \RuntimeException("webstats.php: \$tbl === false, " . __LINE__);
+if($logagent === false) {
+  throw new \RuntimeException("webstats.php: \$logagent === false, " . __LINE__);
 }
 
-$tbl = $tbl[0] ?? '';
+$logagent = $logagent[0] ?? '';
 
-if(!$tbl) {
-  $tbl = "<h2 class='noNewData'>No New Data Today</h2>";
+if(!$logagent) {
+  $logagent = "<h2 class='noNewData'>No New Data Today</h2>";
 } else {
-  $tbl = <<<EOF
+  $logagent = <<<EOF
 <div class="scrolling">
-$tbl
+$logagent
 </div>
 EOF;
 }
 
 $page .= <<<EOF
-<h2 id="table3">From table <i>logagent</i> for today</h2>
-<a href="#table4">Next</a>
+<h2 id="table2">From table <i>logagent</i> for today</h2>
+<a href="#table3">Next</a>
 <h4>Showing $S->siteName for today</h4>
-$tbl
+$logagent
 EOF;
 
 $sql = "select filename as Page, realcnt as 'Real', ".
-       "(count - realcnt) as 'Bots', lasttime as LastTime ".
-       "from $S->masterdb.counter ".
-       "where site=:site and lasttime>=current_date() ".
-       "order by lasttime desc";
+"(count - realcnt) as 'Bots', lasttime as LastTime ".
+"from $S->masterdb.counter ".
+"where site=:site and lasttime>=current_date() ".
+"order by lasttime desc";
 
 $params = [':site'=>$S->siteName];
 
-$tbl = $T->maketable($sql, ['attr'=>['id'=>'counter', 'border'=>'1'],
-                           ], true, $params
-                    );
+$counter = $T->maketable($sql, ['attr'=>['id'=>'counter', 'border'=>'1'],
+                               ], true, $params
+                        );
 
-$tbl = $tbl[0] ?? '';
+$counter = $counter[0] ?? '';
 
-if($tbl === '') {
-  $tbl = "<h3 class='noNewData'>No New Data Today</h2>";
+if($counter === '') {
+  $counter = "<h3 class='noNewData'>No New Data Today</h2>";
 } else {
-  $tbl =<<<EOF
+  $counter =<<<EOF
 <div class="scrolling">
-$tbl
+$counter
 </div>
 EOF;
 }
 
 $page .= <<<EOF
-<h2 id="table4">From table <i>counter</i> for today</h2>
-<a href="#table6">Next</a>
+<h2 id="table3">From table <i>counter</i> for today</h2>
+<a href="#table4">Next</a>
 <h4>Showing $S->siteName grand TOTAL hits since last reset for pages viewed today</h4>
 <p>'real' is the number of non-bots and 'bots' is the number of robots.</p>
-$tbl
+$counter
 EOF;
 
-// Start make daycount
+if($S->siteName !== "bartonphillips.net") {
+  // Start make daycount
 
-$mask = TRACKER_START | TRACKER_LOAD | TRACKER_TIMER | BEACON_VISIBILITYCHANGE
+  $mask = TRACKER_START | TRACKER_LOAD | TRACKER_TIMER | BEACON_VISIBILITYCHANGE
         | BEACON_PAGEHIDE | BEACON_BEFOREUNLOAD;
 
-$myIp = implode(",", preg_replace("~(\S+)~", "'$1'", $S->myIp));
+  $sql = "select date(lasttime) as Day, count(*) as Total, ".
+         "sum(case when difftime is not null and difftime != '' and difftime != '0' then 1 else 0 end) as `Real`, ".
+         "sum(case when difftime is null or difftime = '' or difftime = '0' then 1 else 0 end) as Bots, ".
+         "sum(case when (isJavaScript & $mask) != 0 then 1 else 0 end) as Ajax, ".
+         "count(distinct case when (isJavaScript & ". TRACKER_BOT .") = 0 ".
+         "and isJavaScript != ". TRACKER_ZERO ." then ip end) as Visitors ".
+         "from $S->masterdb.tracker ".
+         "where site=:site ".
+         "and lasttime >= current_date() - interval 6 day ".
+         "and lasttime < current_date() + interval 1 day ".
+         "and ip not in(select myIp from $S->masterdb.myip) ".
+         "group by date(lasttime) order by Day desc";
 
-$real = $bots = $ajax = $countTotal = 0;
-$strAr = [];
+  $S->sql($sql, [':site'=>$S->siteName]);
 
-$S->sql("select date(lasttime) ".
-        "from $S->masterdb.tracker ".
-        "where starttime>=current_date() - interval 7 day ".
-        "and site=:site and not isJavaScript & ". TRACKER_BOT .
-        " and isJavaScript != ".  TRACKER_ZERO .
-        " and ip not in(:myIp) group by ip,date(lasttime)",
-        [':site'=>$S->siteName, ':myIp'=>$myIp]
-       );
+  $countTotal = $real = $bots = $ajax = $Visitors = 0;
+  $strAr = [];
 
-// There should be ONE UNIQUE ip per row. So count them into the date.
+  while($row = $S->fetchrow('num')) {
+    [$day, $total, $cntReal, $cntBots, $cntAjax, $visitor] = $row;
 
-$Visitors = 0;
-$visitorsAr = [];
-$i=0;
+    $countTotal += $total;
+    $real += $cntReal;
+    $bots += $cntBots;
+    $ajax += $cntAjax;
+    $Visitors += $visitor;
 
-while([$date] = $S->fetchrow('num')) {
-  $visitorsAr[$date] = ($visitorsAr[$date] ?? 0) + 1;
-  ++$Visitors;
-}
-
-for($i=0; $i<7; ++$i) {
-  $cntBots = $cntReal = $cntAjax = 0; // Local accumulators are reset each iteration.
-
-  // Get the info for day number $i.
-  
-  $sql = "select difftime, date(lasttime), id, ip, isJavaScript from $S->masterdb.tracker where site=:site ".
-         "and ip not in(:myIp) and date(lasttime)=current_date() - interval $i day order by ip desc";
-  
-  $S->sql($sql, [':site'=>$S->siteName, ':myIp'=>$myIp]);
-
-  $cntAjax = $ajax = 0;
-  
-  while([$diff, $d, $id, $ip, $java] = $S->fetchrow('num')) {
-    $dd = $d; // NOTE: save $d in $dd because when $S->fetchrow('num') returns NULL all of the array items are zero.
-    
-    if($java & $mask) {
-      ++$cntAjax; // Ajax for date
-      ++$ajax; // Total Ajax
-    }
-
-    // If $diff then count as real else count as bot.
-    // $bots and $real are the footer totals.
-    
-    if(!$diff) {
-      ++$cntBots;
-      ++$bots;
-    } else {
-      ++$cntReal;
-      ++$real;
-    }
+    $strAr[] = "<tr><td>$day</td><td>$total</td><td>$cntReal</td>".
+               "<td>$cntBots</td><td>$cntAjax</td><td>$visitor</td></tr>";
   }
 
-  $visitor = $visitorsAr[$dd] ?? 0;
+  $str = implode("\n", $strAr);
 
-  $count = $cntBots + $cntReal;
-  $countTotal += $count;
-  $strAr[] = "<tr><td>$dd</td><td>$count</td><td>$cntReal</td><td>$cntBots</td><td>$cntAjax</td><td>$visitor</td></tr>";
-}
-
-$str = implode("\n", $strAr); // Turn the array into a string seperated by cr. This is the body of daycount.
-
-$hdr =<<<EOF
+  $hdr =<<<EOF
 <table id='daycount' border='1'>
 <thead>
 <tr><th>Date</th><th>COUNT</th><th>REAL</th><th>BOTS</th><th>AJAX</th><th>VISITORS</th></tr>
@@ -333,7 +298,7 @@ $hdr =<<<EOF
 <tbody>
 EOF;
 
-$ftr =<<<EOF
+  $ftr =<<<EOF
 </tbody>
 <tfoot>
 <tr><th>Totals</th><td>$countTotal</td><td>$real</td><td>$bots</td><td>$ajax</td><td>$Visitors</td></tr>
@@ -341,21 +306,13 @@ $ftr =<<<EOF
 </table>
 EOF;
 
-// Make the table from the head, body, and footer.
+  // Make the table from the head, body, and footer.
 
-$tbl = $hdr . $str . $ftr;
-// End make daycount
+  $sevenday = $hdr . $str . $ftr;
 
-if($S->siteName === "Bartonphillips.net") {
   $page .= <<<EOF
-<h2 id="table6">We Do Not Count <i>daycount</i> For $S->siteName</h2>
-<a href="#table7">Next</a>
-EOF;
-} else {
-  $page .= <<<EOF
-<h2 id="table6">From table <i>tracker</i> for seven days</h2>
-<a href="#table7">Next</a>
-
+<h2 id="table5">From table <i>tracker</i> for seven days</h2>
+<a href="#table6">Next</a>
 <h4>Showing $S->siteName for seven days</h4>
 <p>Webmaster (me) is <span class="red">NEVER</span> counted.</p>
 <ul>
@@ -367,18 +324,23 @@ This does not count <b>BOTS</b>.
 <li><b>VISITORS</b> is the number of distinct IP addresses that are not <b>BOTS</b> (via the 'tracker' table <b>AJAX</b>).
 </ul>
 <p><b>AJAX</b> counts only non <b>BOTS</b> accesses (POST) from <i>JavaScript</i>. <b>Visitors</b>
- is the number of unique IP addresses that are not <b>BOTS3</b>.</p>
-$tbl
+ is the number of unique IP addresses.</p>
+$sevenday
+EOF;
+} else {
+  $page .= <<<EOF
+<h2 id="table4">From table <i>daycount</i> for today</h2>
+<h3 class="red">We Do Not Count <i>daycount</i> For $S->siteName</h3>
+<a href="#table5">Next</a>
 EOF;
 }
+// End make daycount
 
 try {
   $analysis = file_get_contents("/var/www/bartonphillips.net/analysis/$S->siteName-analysis.i.txt");
 } catch(\Throwable $e) {
   throw new \RuntimeException("webstats.php: $S->siteName-analysis.i.txt NOT FOUND, " . __LINE__);
 }
-
-$analysisGoto = "<li><a href='#analysis-info'>Goto Analysis Info</a></li>";
 
 $tracker = <<<EOF
 <div id='trackerdiv' class="scrolling">
@@ -403,8 +365,6 @@ $form = <<<EOF
   <button type="submit" name='submit'>Submit</button>
 </form>
 EOF;
-
-$botsnext = "<a href='#table9'>Next</a>";
 
 if($WEBSTATS_DEBUG) {
   $hrEnd = hrtime(true);
@@ -448,21 +408,26 @@ $form
 <main>
 <p>$date</p>
 <ul>
-   <li><a href="#table3">Goto Table: logagent</a></li>
-   <li><a href="#table4">Goto Table: counter</a></li>
-   <li><a href="#table6">Goto daycount Info</a></li>
-   <li><a href="#table7">Goto Table: tracker</a></li>
-$geoTable
-$analysisGoto
+  <li><a href="#table1">Goto table: myip</a></li>
+  <li><a href="#table2">Goto Table: logagent</a></li>
+  <li><a href="#table3">Goto Table: counter</a></li>
+  <li><a href="#table4">Goto Table: daycount Info</a></li>
+  <li><a href="#table5">Goto Table: tracker</a></li>
+  <li><a href='#table6'>Goto Table: geo</a></li>
+  <li><a href='#analysis-info'>Goto Analysis Info</a></li>
 </ul>
 
 <div id='tables'> <!-- tables -->
 
 $page
-<h2 id="table7">From table <i>tracker</i> today</h2>
-<a href="#table8">Next</a>
+
+<h2 id="table5">From table <i>tracker</i> today</h2>
+<a href="#table6">Next</a>
 <h4>Only Showing $S->siteName</h4>
-<div>The header column <b>js</b> is hex. <span class="red">Red</span> indicates that items were via <i>JavaScript</i>.
+<details>
+<summary>Tracker and Bot Information</summary>
+<div>The header column <b>js</b> is hex.
+<span class="red">Red</span> indicates that items were via <i>JavaScript</i>.
 <ul>
 <li>1=<b>Start</b>, 2=<b>Load</b> : via <i>JavaScript</i>
 <li>4=<b>Normal</b> : <i>JavaScript</i> puts the image into the &lt;header&gt; which causes a GET of the image.
@@ -480,8 +445,7 @@ $page
 </ul>
 <p>All of the items marked (via <i>JavaScript</i>) are events.<br>
 The 'starttime' field is done via PHP when the file is loaded.</p>
-</dir>
-
+</div>
 <div>
 The 'botAsBits' field has the following values:
 <ul>
@@ -517,8 +481,11 @@ Such items have no header image or csstest interaction. They simply grab the
 file and disect it. They don't try to get images or any css and they definetly don't use <i>JavaScript</i>.
 </p>
 </div>
+</details>
 $tracker
+
 $geotbl
+
 </div> <!-- tables -->
 <div id="analysis-info">
 <hr>

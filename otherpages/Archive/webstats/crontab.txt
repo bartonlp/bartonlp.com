@@ -1,0 +1,44 @@
+# Edit this file to introduce tasks to be run by cron.
+# 
+# Each task to run has to be defined through a single line
+# indicating with different fields when the task will be run
+# and what command to run for the task
+# 
+# To define the time you can provide concrete values for
+# minute (m), hour (h), day of month (dom), month (mon),
+# and day of week (dow) or use '*' in these fields (for 'any').
+# 
+# Notice that tasks will be started based on the cron's system
+# daemon's notion of time and timezones.
+# 
+# Output of the crontab jobs (including errors) is sent through
+# email to the user the crontab file belongs to (unless redirected).
+# 
+# For example, you can run a backup of all your user accounts
+# at 5 a.m every week with:
+# 0 5 * * 1 tar -zcf /var/backups/home.tgz /home/
+# 
+# For more information see the manual pages of crontab(5) and cron(8)
+# 
+# m h  dom mon dow   command
+# Edit this file to introduce tasks to be run by cron.
+MAILTO=bartonphillips@gmail.com
+#MAILTO=barton@bartonphillips.com
+# m h  dom mon dow   command
+# do checktracker2.php every 15 minutes
+#*/15 * * * * /var/www/bartonlp/scripts/checktracker2.php > /dev/null
+0 0 * * * : > /home/barton/php-logs/PHP_ERRORS.log
+1 0 * * * : > /home/barton/php-logs/PHP_WARNINGS.log
+2 0 * * * : > /home/barton/php-logs/PHP_INFO.log
+3 0 * * * : > /var/www/PHP_ERRORS_CLI.log
+#
+10 0 * * * /var/www/bartonphillips.com/scripts/updatesitemap.php
+11 0 * * * /var/www/bonnieburch.com/scripts/updatesitemap.php
+12 0 * * * /var/www/bartonlp/scripts/cleanuptables.php
+#
+13 0 * * * /home/barton/bin/touchtime.sh
+14 0 * * * /var/www/bartonlp/scripts/update-analysis.sh
+20 0 * * * /var/www/bartonlp/scripts/bkupdb.sh
+#
+0 3 * * * /usr/bin/rsync -aL --exclude='.links2' --delete /etc/apache2/sites-enabled/ /var/www/bartonlp/apache-conf/
+

@@ -1,0 +1,222 @@
+-- MySQL dump 10.13  Distrib 8.0.46, for Linux (x86_64)
+--
+-- Host: localhost    Database: barton
+-- ------------------------------------------------------
+-- Server version	8.0.46-0ubuntu0.24.04.6
+
+/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
+/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
+/*!50503 SET NAMES utf8mb4 */;
+/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;
+/*!40103 SET TIME_ZONE='+00:00' */;
+/*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;
+/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
+/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
+/*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
+
+--
+-- Table structure for table `bad`
+--
+
+DROP TABLE IF EXISTS `bad`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `bad` (
+  `inx` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id` varchar(20) NOT NULL DEFAULT '',
+  `ip` varchar(40) NOT NULL DEFAULT '',
+  `xip` varchar(40) NOT NULL DEFAULT '',
+  `site` varchar(25) NOT NULL DEFAULT '',
+  `page` varchar(255) NOT NULL DEFAULT '',
+  `agent` text NOT NULL,
+  `count` int NOT NULL DEFAULT '1',
+  `created` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `method` varchar(16) DEFAULT NULL,
+  `script` text,
+  `uri` text,
+  `ref` text,
+  `mysitemap` text,
+  `reason` varchar(255) NOT NULL DEFAULT 'NONE',
+  PRIMARY KEY (`site`,`ip`,`page`,`agent`(254)),
+  UNIQUE KEY `inx` (`inx`)
+) ENGINE=InnoDB AUTO_INCREMENT=3947 DEFAULT CHARSET=utf8mb3;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `counter`
+--
+
+DROP TABLE IF EXISTS `counter`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `counter` (
+  `filename` varchar(255) NOT NULL,
+  `site` varchar(50) NOT NULL DEFAULT '',
+  `count` int DEFAULT NULL,
+  `realcnt` int DEFAULT '0',
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`filename`,`site`),
+  KEY `site` (`site`)
+) ENGINE=MyISAM DEFAULT CHARSET=utf8mb3;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `geo`
+--
+
+DROP TABLE IF EXISTS `geo`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `geo` (
+  `lat` varchar(50) NOT NULL,
+  `lon` varchar(50) NOT NULL,
+  `finger` varchar(100) DEFAULT NULL,
+  `site` varchar(100) DEFAULT NULL,
+  `ip` varchar(20) DEFAULT NULL,
+  `created` datetime DEFAULT NULL,
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `interaction`
+--
+
+DROP TABLE IF EXISTS `interaction`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `interaction` (
+  `index` int NOT NULL AUTO_INCREMENT,
+  `id` int DEFAULT NULL,
+  `ip` varchar(20) DEFAULT NULL,
+  `site` varchar(100) DEFAULT NULL,
+  `page` varchar(100) DEFAULT NULL,
+  `event` varchar(256) DEFAULT NULL,
+  `time` varchar(100) DEFAULT NULL,
+  `created` timestamp NULL DEFAULT NULL,
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `count` int DEFAULT '1',
+  PRIMARY KEY (`index`),
+  UNIQUE KEY `id_ip_site_page` (`id`,`ip`,`site`,`page`)
+) ENGINE=InnoDB AUTO_INCREMENT=20515 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `logagent`
+--
+
+DROP TABLE IF EXISTS `logagent`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `logagent` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `site` varchar(25) NOT NULL DEFAULT '',
+  `ip` varchar(40) NOT NULL DEFAULT '',
+  `agent` text NOT NULL,
+  `finger` varchar(50) DEFAULT NULL,
+  `count` int DEFAULT '1',
+  `created` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unique_logagent` (`site`,`ip`,`agent`(254)),
+  KEY `ip` (`ip`),
+  KEY `site` (`site`),
+  KEY `created` (`created`),
+  KEY `lasttime` (`lasttime`),
+  KEY `agent` (`agent`(254))
+) ENGINE=InnoDB AUTO_INCREMENT=140803 DEFAULT CHARSET=utf8mb3 PACK_KEYS=1;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `logagent_page`
+--
+
+DROP TABLE IF EXISTS `logagent_page`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `logagent_page` (
+  `id` bigint unsigned NOT NULL,
+  `page` varchar(255) NOT NULL,
+  `count` int NOT NULL DEFAULT '1',
+  `created` datetime DEFAULT CURRENT_TIMESTAMP,
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`,`page`)
+) ENGINE=MyISAM DEFAULT CHARSET=utf8mb3;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `myip`
+--
+
+DROP TABLE IF EXISTS `myip`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `myip` (
+  `myIp` varchar(40) NOT NULL DEFAULT '',
+  `count` int DEFAULT '0',
+  `createtime` datetime DEFAULT NULL,
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`myIp`)
+) ENGINE=MyISAM DEFAULT CHARSET=utf8mb3;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `test`
+--
+
+DROP TABLE IF EXISTS `test`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `test` (
+  `name` varchar(20) DEFAULT NULL,
+  `date` datetime DEFAULT NULL,
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `tracker`
+--
+
+DROP TABLE IF EXISTS `tracker`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `tracker` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `trackerToken` char(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `botAsBits` int DEFAULT '0',
+  `site` varchar(25) DEFAULT NULL,
+  `page` varchar(255) NOT NULL DEFAULT '',
+  `finger` varchar(50) DEFAULT NULL,
+  `nogeo` tinyint(1) DEFAULT NULL,
+  `browser` varchar(50) DEFAULT NULL,
+  `ip` varchar(40) DEFAULT NULL,
+  `count` int DEFAULT '1',
+  `agent` text,
+  `referer` varchar(255) DEFAULT '',
+  `starttime` datetime DEFAULT NULL,
+  `endtime` datetime DEFAULT NULL,
+  `difftime` varchar(20) DEFAULT NULL,
+  `isJavaScript` int DEFAULT '0',
+  `error` varchar(256) DEFAULT NULL,
+  `lasttime` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `site` (`site`),
+  KEY `ip` (`ip`),
+  KEY `lasttime` (`lasttime`),
+  KEY `starttime` (`starttime`)
+) ENGINE=InnoDB AUTO_INCREMENT=8907160 DEFAULT CHARSET=utf8mb3;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
+
+/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
+/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
+/*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
+/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
+
+-- Dump completed on 2026-12-21  9:13:32

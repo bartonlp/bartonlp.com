@@ -13,9 +13,14 @@ const ajaxurl = 'https://bartonlp.com/otherpages/webstats-ajax.php'; // URL for 
 var thedate; // This is defined in the webstate.php h_inlineScript.
 
 function removeAll() {
-  $("#Overflow").remove();
-  $("#FindBot").remove();
-  $("#outer").hide();
+  document.getElementById("Overflow")?.remove();
+  document.getElementById("FindBot")?.remove();
+
+  const outer = document.getElementById("outer");
+
+  if(outer) {
+    outer.style.display = "none";
+  }
 }
 
 function debug_performanceObserver() {
@@ -97,145 +102,131 @@ function showIt(f) {
   return;
 }
 
-function timeToSeconds(timeStr) {
-  const parts = timeStr.split(':').map(Number);
-  // Handle HH:MM:SS or MM:SS format
-  let seconds = 0;
-
-  if(parts.length === 3) {
-    seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
-  } else if(parts.length === 2) {
-    seconds = parts[0] * 60 + parts[1];
-  } else if(parts.length === 1) {
-    seconds = parts[0];
-  }
-
-  return seconds;
-}
-
 function secondsToTime(secs) {
-  const hours = Math.floor(secs / (3600)); 
+  secs = Math.ceil(secs);
 
-  const divisor_for_minutes = secs % (3600);
-  const minutes = Math.floor(divisor_for_minutes / 60);
+  const hours = Math.floor(secs / 3600);
+  const minutes = Math.floor(secs % 3600 / 60);
+  const seconds = secs % 60;
 
-  const divisor_for_seconds = divisor_for_minutes % 60;
-  secs = Math.ceil(divisor_for_seconds);
-
-  return hours.pad()+":"+minutes.pad()+":"+secs.pad();
+  return [hours, minutes, seconds]
+  .map(n => String(n).padStart(2, "0"))
+  .join(":");
 }
 
 function calcAv() {
-  // Calculate the average time spend using the NOT hidden elements
-
   let secs = 0, cnt = 0;
 
-  $("#tracker tbody :not(:hidden) .trk_difftime").each(function(i, v) {
-    let t = $(this).text();
-    const seconds = timeToSeconds(t);
-    
-    if(seconds == '' || seconds == 0 || (typeof seconds == 'undefined')) {
-      return true; // Continue, don't count blank
+  document.querySelectorAll("#tracker tbody .trk_difftime")
+  .forEach(cell => {
+    if(!cell.getClientRects().length) {
+      return;
     }
 
-    if(seconds > 7200) {
-      return true; // Continue if over two hours 
+    const seconds = timeToSeconds(cell.textContent);
+
+    if(!Number.isFinite(seconds) || seconds <= 0 || seconds > 7200) {
+      return;
     }
+
     cnt++;
     secs += seconds;
   });
 
-  if(secs) {
-    secs = secs/cnt; // Average
+  const tm = secondsToTime(cnt ? secs / cnt : 0);
+
+  document.getElementById("average").textContent = tm;
+}
+
+async function getcountry() {
+  const cells = document.querySelectorAll("#tracker tbody td:first-child");
+  const ips = [...new Set(Array.from(cells, cell => cell.textContent.trim()))];
+
+  if(!ips.length) {
+    return;
   }
-  const tm = secondsToTime(secs);
-  
-  $("#average").html(tm);
-}
 
-Number.prototype.pad = function(size) {
-  let s = String(this);
-  while (s.length < (size || 2)) {s = "0" + s;}
-  return s;
-}
+  let countries = {};
 
-function getcountry() {
-  let ip = $("#tracker tr td:first-child");
-  let ar = new Array;
+  try {
+    const response = await fetch(ajaxurl, {
+      method: "POST",
+      body: new URLSearchParams({
+        list: JSON.stringify(ips)
+      })
+    });
 
-  ip.each(function() {
-    let ipval = $(this).text();
-    // remove dups. If ipval is not in the ar array add it once.
-    if(!ar[ipval]) {
-      ar[ipval] = 1; // true
+    if(!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
     }
-  });
 
-  console.log("***** ar: ", ar);
-  // we have made ipval true so we do not have duplicate
+    countries = await response.json();
+  } catch(err) {
+    console.error("ERROR list:", err);
+  }
 
-  ar = JSON.stringify(Object.keys(ar)); // get the key which is ipval and make a string like '["123.123.123.123", "..."', ...]'
+  cells.forEach(cell => {
+    const ip = cell.textContent.trim();
 
-  $.ajax(ajaxurl, {
-    type: 'post',
-    data: {list: ar},
-    success: function(co) {
-      let com = JSON.parse(co); // com is an array of countries by ip.
-            
-      ip.each(function(i) { // ip is the first td. We look at each td.
-        ip = $(this).text();
-        co = com[ip]; // co is the country
-    
-        // We make co-ip means country-ip.
+    const span = document.createElement("span");
+    span.className = "co-ip";
+    span.textContent = ip;
 
-        $(this).html("<span class='co-ip'>"+ip+"</span><br><div class='country'>"+co+"</div>");
-      });
-    },
-    error: function(err) {
-      console.log("ERROR list:", err);
-    }
+    const country = document.createElement("div");
+    country.className = "country";
+    country.innerHTML = countries?.[ip] ?? "Unknown";
+
+    cell.replaceChildren(span, document.createElement("br"), country);
   });
 }
-
-// Function to do all the stuff for tracker when it is Ajaxed in
 
 function dotracker() {
-  // To start Webmaster is hidden
-  
-  $("#logagent tbody td:nth-child(1)").each(function(i, v) {
-    if(myIp.indexOf($(v).text()) !== -1) { // myIp was set in webstats.php in inlineScript
-      if(homeIp === ($(v).text())) { // homeIp was set in webstats.php in inlineScript
-        $(v).css({"color": "white", "background": "green"});
-      } else {
-        $(v).css({"color": "black", "background": "lightgreen"});
-      }
+  // Set webmaster colors in logagent.
+
+  document.querySelectorAll("#logagent tbody td:first-child")
+  .forEach(cell => {
+    const ip = cell.textContent.trim();
+
+    if(myIp.includes(ip)) {
+      cell.style.color = ip === homeIp ? "white" : "black";
+      cell.style.background = ip === homeIp ? "green" : "lightgreen";
     }
   });
 
-  $("#logagent tbody td:nth-child(2)").each(function(i, v) {
-    v = $(v);
-    v.html((v.html().replaceAll(/</g, "&lt;")).replaceAll(/>/g, "&gt;"));
-  });
+  // Set webmaster colors in tracker and hide webmaster rows.
 
-  // Set class webmaster colors.
-  
-  $("#tracker tbody td:nth-child(1) span.co-ip").each(function(i, v) { // 1 is ip
-    if(myIp.indexOf($(v).text()) !== -1) { // myIp was set in webstats.php in inlineScript
-      if(homeIp === ($(v).text())) { // homeIp was set in webstats.php in inlineScript
-        $(v).parent().css({ "color":"white", "background":"green"}).parent().addClass("webmaster").hide();
-      } else {
-        $(v).parent().css({"color":"black", "background":"lightgreen"}).parent().addClass("webmaster").hide();
-      }
+  document.querySelectorAll("#tracker tbody .co-ip")
+  .forEach(span => {
+    const ip = span.textContent.trim();
+
+    if(myIp.includes(ip)) {
+      const cell = span.closest("td");
+      const row = span.closest("tr");
+
+      cell.style.color = ip === homeIp ? "white" : "black";
+      cell.style.background = ip === homeIp ? "green" : "lightgreen";
+
+      row.classList.add("webmaster");
+      row.style.display = "none";
     }
   });
 
-  // To start bots are hidden
+  // Hide bots and color the agent red.
 
-  $(".bots td:nth-child(4)").css("color", "red").parent().hide();
-  
-  // What ever is left is normal
+  document.querySelectorAll("#tracker tbody tr.bots")
+  .forEach(row => {
+    row.cells[3].style.color = "red";
+    row.style.display = "none";
+  });
 
-  $("#tracker tbody tr:not(:hidden)").addClass("normal");
+  // Whatever is left is normal.
+
+  document.querySelectorAll("#tracker tbody tr")
+  .forEach(row => {
+    if(row.getClientRects().length) {
+      row.classList.add("normal");
+    }
+  });
 
   calcAv();
 }
@@ -309,7 +300,7 @@ function gettracker() {
   $.ajax(ajaxurl, {
     data: {page: 'gettracker', site: thesite, mask: mask, thedate: thedate}, // thedate is set in webstats via inlineScript
     type: 'post',
-    success: function(data) {
+    success: async function(data) {
       $("#trackerdiv").html(data);
       $("#tracker").tablesorter({theme: 'blue', headers: {6: {sorter: 'hex'}}});
 
@@ -330,7 +321,7 @@ function gettracker() {
                                     "</div>"
                                    );
 
-      getcountry();
+      await getcountry();
       dotracker();
 
       for(let f in flags) {
@@ -424,6 +415,11 @@ function gettracker() {
       console.log("ERROR gettracker: ", err);
     }
   });
+}
+
+function timeToSeconds(timeStr) {
+  return String(timeStr).split(':').map(Number)
+  .reduce((total, n) => total * 60 + n, 0);
 }
 
 // After the DOM is complete.

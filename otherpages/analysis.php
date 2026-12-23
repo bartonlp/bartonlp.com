@@ -7,13 +7,13 @@
 //  This file uses bartonlp.com/otherpages/js/webstats.css.
 //  This keeps anyone using the browser.
 
+$remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+
 if (!in_array($remoteAddress, ['127.0.0.1', '::1'], true)) {
   http_response_code(403);
   echo "<h1>You can't do this!</h1>";
   exit('Forbidden');
 }
-
-$remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
 
 // Read the rest of the code.
 
