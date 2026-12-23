@@ -85,6 +85,7 @@ $T = new dbTables($S); // My table class
 
 $today = date("Y-m-d");
 
+// mygeo
 // Get the fingerprints from the myfingerprints.php file.
 
 $myfingerprints = require_once "/var/www/bartonphillips.net/myfingerprints.php";
@@ -129,19 +130,6 @@ $mygeo
 EOF;
 }
 
-$geotbl = <<<EOF
-<h2 id="table6">From table <i>geo</i></h2>
-<a href="#analysis-info">Next</a>
-<div id="geotable">
-  <div id="outer">
-    <div id="geocontainer"></div>
-    <button id="removemsg">Click to remove map image</button>
-  </div>
-  <p id="geomsg"></p>
-  $mygeo
-</div>
-EOF;
-
 // blpphone fix up
 $blpphone = function(&$cellStr, &$row) {
   $home = ($row['myIp'] == '195.252.232.86') ? 'home' : 'inmyip';
@@ -164,22 +152,11 @@ if(!$myip) {
   $myip = "<h2 class='noNewData'>No New Data Today</h2>";
 }
 
-$page = <<<EOF
-<hr/>
-<h2 id="table1">From table <i>myip</i></h2>
-<a href="#table2">Next</a>
-<p>These are the IP Addresses used by the Webmaster.<br>
-When these addresses appear in the other tables they are in
-<span class="black-green">BLACK</span>
-or <span id="white-green">WHITE</span> if my home IP.</p>
-$myip
-EOF;
-
 // logagentCallback
 $logagentCallback = function(&$cellStr, &$row) {
-$ip = escapeapos($row['IP']);
+  $ip = escapeapos($row['IP']);
 
-$cellStr = preg_replace("~(<td class='log_IP'>)~", "$1<span>$ip</span><", $cellStr);
+  $cellStr = preg_replace("~(<td class='log_IP'>)~", "$1<span>$ip</span><", $cellStr);
 };
 
 $sql = "select ip as IP, agent as Agent, finger as Finger, ".
@@ -212,12 +189,7 @@ $logagent
 EOF;
 }
 
-$page .= <<<EOF
-<h2 id="table2">From table <i>logagent</i> for today</h2>
-<a href="#table3">Next</a>
-<h4>Showing $S->siteName for today</h4>
-$logagent
-EOF;
+// counter
 
 $sql = "select filename as Page, realcnt as 'Real', ".
 "(count - realcnt) as 'Bots', lasttime as LastTime ".
@@ -243,13 +215,7 @@ $counter
 EOF;
 }
 
-$page .= <<<EOF
-<h2 id="table3">From table <i>counter</i> for today</h2>
-<a href="#table4">Next</a>
-<h4>Showing $S->siteName grand TOTAL hits since last reset for pages viewed today</h4>
-<p>'real' is the number of non-bots and 'bots' is the number of robots.</p>
-$counter
-EOF;
+// bartonphillips.net
 
 if($S->siteName !== "bartonphillips.net") {
   // Start make daycount
@@ -288,7 +254,8 @@ if($S->siteName !== "bartonphillips.net") {
                "<td>$cntBots</td><td>$cntAjax</td><td>$visitor</td></tr>";
   }
 
-  $str = implode("\n", $strAr);
+  $str = ($strAr === null) ? "<h3 class='red'>We Do Not Count <i>daycount</i> For $S->siteName</h3>"
+                           : $str = implode("\n", $strAr);
 
   $hdr =<<<EOF
 <table id='daycount' border='1'>
@@ -309,30 +276,6 @@ EOF;
   // Make the table from the head, body, and footer.
 
   $sevenday = $hdr . $str . $ftr;
-
-  $page .= <<<EOF
-<h2 id="table5">From table <i>tracker</i> for seven days</h2>
-<a href="#table6">Next</a>
-<h4>Showing $S->siteName for seven days</h4>
-<p>Webmaster (me) is <span class="red">NEVER</span> counted.</p>
-<ul>
-<li><b>COUNT</b> is the sum of <b>REAL</b> and <b>BOTS</b>, the total number of accesses (HITS).
-<li><b>REAL</b> is the number of accesses that actually spent some time on our site (\$diff not empty).
-<li><b>BOTS</b> is the number of robots.
-<li><b>AJAX</b> is the number of accesses that came via <i>JavaScript</i> (via the 'tracker' table).
-This does not count <b>BOTS</b>.
-<li><b>VISITORS</b> is the number of distinct IP addresses that are not <b>BOTS</b> (via the 'tracker' table <b>AJAX</b>).
-</ul>
-<p><b>AJAX</b> counts only non <b>BOTS</b> accesses (POST) from <i>JavaScript</i>. <b>Visitors</b>
- is the number of unique IP addresses.</p>
-$sevenday
-EOF;
-} else {
-  $page .= <<<EOF
-<h2 id="table4">From table <i>daycount</i> for today</h2>
-<h3 class="red">We Do Not Count <i>daycount</i> For $S->siteName</h3>
-<a href="#table5">Next</a>
-EOF;
 }
 // End make daycount
 
@@ -419,7 +362,41 @@ $form
 
 <div id='tables'> <!-- tables -->
 
-$page
+<hr/>
+<h2 id="table1">From table <i>myip</i></h2>
+<a href="#table2">Next</a>
+<p>These are the IP Addresses used by the Webmaster.<br>
+When these addresses appear in the other tables they are in
+<span class="black-green">BLACK</span>
+or <span id="white-green">WHITE</span> if my home IP.</p>
+$myip
+
+<h2 id="table2">From table <i>logagent</i> for today</h2>
+<a href="#table3">Next</a>
+<h4>Showing $S->siteName for today</h4>
+$logagent
+
+<h2 id="table3">From table <i>counter</i> for today</h2>
+<a href="#table4">Next</a>
+<h4>Showing $S->siteName grand TOTAL hits since last reset for pages viewed today</h4>
+<p>'real' is the number of non-bots and 'bots' is the number of robots.</p>
+$counter
+
+<h2 id="table4">From table <i>tracker</i> for seven days</h2>
+<a href="#table5">Next</a>
+<h4>Showing $S->siteName for seven days</h4>
+<p>Webmaster (me) is <span class="red">NEVER</span> counted.</p>
+<ul>
+<li><b>COUNT</b> is the sum of <b>REAL</b> and <b>BOTS</b>, the total number of accesses (HITS).
+<li><b>REAL</b> is the number of accesses that actually spent some time on our site (\$diff not empty).
+<li><b>BOTS</b> is the number of robots.
+<li><b>AJAX</b> is the number of accesses that came via <i>JavaScript</i> (via the 'tracker' table).
+This does not count <b>BOTS</b>.
+<li><b>VISITORS</b> is the number of distinct IP addresses that are not <b>BOTS</b> (via the 'tracker' table <b>AJAX</b>).
+</ul>
+<p><b>AJAX</b> counts only non <b>BOTS</b> accesses (POST) from <i>JavaScript</i>. <b>Visitors</b>
+ is the number of unique IP addresses.</p>
+$sevenday
 
 <h2 id="table5">From table <i>tracker</i> today</h2>
 <a href="#table6">Next</a>
@@ -484,7 +461,16 @@ file and disect it. They don't try to get images or any css and they definetly d
 </details>
 $tracker
 
-$geotbl
+<h2 id="table6">From table <i>geo</i></h2>
+<a href="#analysis-info">Next</a>
+<div id="geotable">
+  <div id="outer">
+    <div id="geocontainer"></div>
+    <button id="removemsg">Click to remove map image</button>
+  </div>
+  <p id="geomsg"></p>
+  $mygeo
+</div>
 
 </div> <!-- tables -->
 <div id="analysis-info">

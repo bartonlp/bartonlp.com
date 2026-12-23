@@ -16,32 +16,108 @@ $_site->noTrack = $_site->noGeo = true;
 // Ajax via list='json string of ips', like ["123.123.123.123", "..."', ...].
 // Given a list of ip addresses get a list of countries as $ar[$ip] = $name of country.
 
-if($list = ($_POST['list'] ?? null)) {
+if(isset($_POST['list'])) {
   $S = new Database($_site);
- 
-  $list = json_decode($list); // turn json string backinto an array.
+
+  header("Content-Type: application/json; charset=UTF-8");
+
+  $list = is_string($_POST['list']) ? json_decode($_POST['list']) : null;
+
+  if(!is_array($list)) {
+    http_response_code(400);
+    echo "{}";
+    exit();
+  }
 
   $ar = [];
-
   $key = require "/home/barton/PASSWORDS/Ip2Location-key";
-  //error_log("api.ip2location.io: key=$key, list=". print_r($list, true));
+
+  $escape = static fn($value) => htmlspecialchars(
+    (string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'
+    );
+
+  $ch = curl_init();
+
+  curl_setopt_array($ch, [
+                          CURLOPT_RETURNTRANSFER => true,
+                          CURLOPT_CONNECTTIMEOUT => 3,
+                          CURLOPT_TIMEOUT => 8,
+                          CURLOPT_HTTPHEADER => ["Authorization: Bearer $key"]
+                                              ]);
+
   foreach($list as $ip) {
-    if(($json = file_get_contents("https://api.ip2location.io/?key=$key&ip=$ip")) === false) exit("ip2location failed");
+    if(!is_string($ip) || !filter_var($ip, FILTER_VALIDATE_IP)) {
+      continue;
+    }
+
+    if(isset($ar[$ip])) {
+      continue;
+    }
+
+    $ar[$ip] = "Unknown";
+
+    $info = null;
+
+    if($S->sql("select info from $S->masterdb.ip2location_cache where ip=:ip and fetched_at >= now() - interval 7 day",
+               [':ip'=>$ip])) {
+      $row = $S->fetchrow('num');
+      $info = json_decode($row[0] ?? 'null', true);
+    }
+
+    if(!isset($info['country_code'])) {
+      curl_setopt($ch, CURLOPT_URL,
+                  "https://api.ip2location.io/?ip=" . rawurlencode($ip));
+
+      $json = curl_exec($ch);
+      $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+      if($json === false || $status !== 200) {
+        error_log("IP2Location failed: HTTP $status, ip=$ip");
+
+        if($json === false || in_array($status, [401, 403, 429], true) || $status >= 500) {
+          break;
+        }
+
+        continue;
+      }
+
+      $info = json_decode($json, true);
+
+      if(!is_array($info) || !isset($info['country_code'])) {
+        continue;
+      }
+
+      // Store only the information we need.
+
+      $info = array_intersect_key($info, array_flip([
+        'country_code', 'country_name', 'region_name', 'city_name'
+        ]));
+
+      $json = json_encode($info);
+
+      $S->sql("insert into $S->masterdb.ip2location_cache (ip, info, fetched_at) values(:ip, :info, now()) on duplicate key update info=:newinfo, fetched_at=now()",
+              [':ip'=>$ip, ':info'=>$json, ':newinfo'=>$json]);
+    }
 
     $info = json_decode($json, true);
 
-    $ar[$ip] = "{$info['country_code']}".
+    if(!is_array($info) || !isset($info['country_code'])) {
+      continue;
+    }
+
+    $ar[$ip] = $escape($info['country_code']).
                "<p class='country-name'>".
-               "{$info['country_name']}".
+               $escape($info['country_name'] ?? 'Unknown').
                "<br>region: ".
-               "{$info['region_name']}".
+               $escape($info['region_name'] ?? 'Unknown').
                "<br>city: ".
-               "{$info['city_name']}".
+               $escape($info['city_name'] ?? 'Unknown').
                "</p>";
   }
-  //error_log("api.ip2location.io: ". print_r($ar, true));
-  $ret = json_encode($ar);
-  echo $ret;
+
+  curl_close($ch);
+
+  echo json_encode((object)$ar);
   exit();
 }
 
@@ -84,7 +160,7 @@ if(($_POST['page'] ?? null) === 'gettracker') {
       if($row['finger'] == $key) {
         $cellStr = preg_replace_callback("~(<td class='trk_finger'>)(.*?)<~",
                                          function($m) use ($val) {
-          return "$m[1]<span class='ME' style='color: red'>$m[2]:$val</span><";
+          return "$m[1]<span class='ME'>$m[2]:$val</span><";
         }, $cellStr); 
       }
     }
@@ -110,7 +186,7 @@ if(($_POST['page'] ?? null) === 'gettracker') {
     if(($x & $mask) != 0) {
       $cellStr = preg_replace_callback("~(<td class='trk_js'>).*?<~",
                                        function($m) use ($hex) {
-        return "$m[1]<span id='ajax'>$hex</span><";
+        return "$m[1]<span class='ajax'>$hex</span><";
       }, $cellStr);
     } else {
       $cellStr = preg_replace_callback("~(<td class='trk_js'>).*?<~",
@@ -120,9 +196,6 @@ if(($_POST['page'] ?? null) === 'gettracker') {
     }
 
     $t = (int)$row['difftime'];
-    if(is_null($t)) {
-      return;
-    }
     
     $hr = $t/3600;
     $min = ($t%3600)/60;

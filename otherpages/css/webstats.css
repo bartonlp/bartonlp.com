@@ -144,6 +144,9 @@ th, td {
   width: 1rem;
   text-align: right;
 }
+#tracker .ME {
+  color: red;
+}
 
 div {
   padding: .5rem 0;
