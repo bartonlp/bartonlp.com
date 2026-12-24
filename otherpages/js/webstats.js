@@ -840,7 +840,14 @@ function handleWebstatsClick(e) {
   }
 
   // Google Maps and popups must remain open while they are being used.
-  if(target.closest('#outer, #FindBot, #Overflow')) {
+  // Keep Google Maps open while it is being used.
+  if(target.closest('#outer')) {
+    return;
+  }
+
+  // Close a popup when clicked.
+  if(target.closest('#FindBot, #Overflow')) {
+    removeAll();
     return;
   }
   const control = target.closest('#beforetracker button, #beforetracker #ip, #beforetracker #page');

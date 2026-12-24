@@ -110,14 +110,11 @@ if(isset($_POST['list'])) {
               [':ip'=>$ip, ':info'=>$json, ':newinfo'=>$json]);
     }
 
-    $info = json_decode($json, true);
-
     if(!is_array($info) || !isset($info['country_code'])) {
       continue;
     }
 
-    $ar[$ip] = $escape($info['country_code']).
-               "<p class='country-name'>".
+    $ar[$ip] = $escape($info['country_code']).               "<p class='country-name'>".
                $escape($info['country_name'] ?? 'Unknown').
                "<br>region: ".
                $escape($info['region_name'] ?? 'Unknown').
