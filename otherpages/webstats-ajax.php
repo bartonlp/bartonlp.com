@@ -12,6 +12,17 @@ ErrorClass::setDevelopment(true);
 // Don't track or geo!
 
 $_site->noTrack = $_site->noGeo = true;
+$allowedSites = [
+                 'bartonlp.com',
+                 'bartonlp.com/otherpages',
+                 'bartonlp.org',
+                 'bartonphillips.com',
+                 'bartonphillips.net',
+                 'bonnieburch.com',
+                 'bonnieburch.com/mitchell',
+                 'jt-lawnservice.com',
+                 'swam.us'
+                ];
 
 // Ajax via list='json string of ips', like ["123.123.123.123", "..."', ...].
 // Given a list of ip addresses get a list of countries as $ar[$ip] = $name of country.
@@ -124,19 +135,42 @@ if(isset($_POST['list'])) {
 // Ajax via page=curl, proxy for curl http://ipinfo.io/<ip>
 
 if(($_POST['page'] ?? null) === 'curl') {
-  $ip = $_POST['ip'];
+  $ip = $_POST['ip'] ?? '';
 
-  $access_token = require_once "/home/barton/PASSWORDS/IPinfo-access-token";
-  $client = new IPinfo($access_token);
-  $ip_address = "$ip";
-  $loc = $client->getDetails($ip_address);
+  if(!is_string($ip) || !filter_var($ip, FILTER_VALIDATE_IP)) {
+    http_response_code(400);
+    exit("Invalid IP address");
+  }
 
-  //$loc = json_decode(file_get_contents("https://ipinfo.io/$ip")); // this works too if I lose the
-  //class ipinfo\ipinfo\IPinfo; 
+  try {
+    $access_token = require "/home/barton/PASSWORDS/IPinfo-access-token";
+    $client = new IPinfo($access_token);
+    $info = $client->getDetails($ip)->all;
+  } catch(\Throwable $e) {
+    error_log("IPinfo lookup failed: ip=$ip");
+    http_response_code(502);
+    exit("IPinfo lookup failed");
+  }
 
-  $locstr = "Hostname: $loc->hostname<br>$loc->city, $loc->region $loc->postal $loc->country<br>Location: <span class='location'>$loc->loc</span><br>ISP: $loc->org<br>Timezone: $loc->timezone<br>";
+  $escape = static fn($value) => htmlspecialchars(
+    (string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'
+    );
 
-  echo $locstr;
+  $gps = $info['loc'] ?? '';
+
+  $location = $gps !== ''
+              ? "<span class='location'>" . $escape($gps) . "</span>"
+              : "Unknown";
+
+  echo "Hostname: " . $escape($info['hostname'] ?? 'Unknown') . "<br>" .
+      $escape($info['city'] ?? 'Unknown') . ", " .
+      $escape($info['region'] ?? '') . " " .
+      $escape($info['postal'] ?? '') . " " .
+      $escape($info['country'] ?? '') . "<br>" .
+      "Location: $location<br>" .
+      "ISP: " . $escape($info['org'] ?? 'Unknown') . "<br>" .
+      "Timezone: " . $escape($info['timezone'] ?? 'Unknown') . "<br>";
+
   exit();
 }
 
@@ -146,23 +180,43 @@ if(($_POST['page'] ?? null) === 'curl') {
 if(($_POST['page'] ?? null) === 'gettracker') {
   $S = new Database($_site);
   $T = new dbTables($S);
-  $site = $_POST['site'] ?? null;
-  $mask = $_POST['mask'] ?? null;
-  $thedate = $_POST['thedate'] ?? null;
+  $site = $_POST['site'] ?? '';
+
+  if(!in_array($site, $allowedSites, true)) {
+    http_response_code(400);
+    exit("Invalid site");
+  }
+  $mask = TRACKER_START | TRACKER_LOAD | TRACKER_TIMER |
+          BEACON_VISIBILITYCHANGE | BEACON_PAGEHIDE | BEACON_BEFOREUNLOAD;
+
+  $thedate = $_POST['thedate'] ?? '';
+
+  if($thedate !== '') {
+    if(!is_string($thedate) ||
+       !preg_match('~\A(\d{4})-(\d{2})-(\d{2})\z~', $thedate, $m) ||
+       !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+      http_response_code(400);
+      exit("Invalid date");
+    }
+  }
   
   // Callback function for maketable()
 
-  $mask = (int)$mask; // This is passed as a string
   $me = require_once "/var/www/bartonphillips.net/myfingerprints.php";
   
   $callback = function(&$cellStr, &$row) use ($me, $mask) {
-    foreach($me as $key=>$val) {
-      if($row['finger'] == $key) {
-        $cellStr = preg_replace_callback("~(<td class='trk_finger'>)(.*?)<~",
-                                         function($m) use ($val) {
-          return "$m[1]<span class='ME'>$m[2]:$val</span><";
-        }, $cellStr); 
-      }
+    $finger = $row['finger'] ?? '';
+
+    if(isset($me[$finger])) {
+      $val = htmlspecialchars($me[$finger], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+      $cellStr = preg_replace_callback(
+                                       "~(<td class='trk_finger'>)(.*?)<~",
+                                       function($m) use ($val) {
+        return "$m[1]<span class='ME'>$m[2] :$val</span><";
+      },
+                                       $cellStr
+                                      );
     }
 
     $ip = escapeapos($row['ip']);
@@ -208,7 +262,7 @@ if(($_POST['page'] ?? null) === 'gettracker') {
       return "$m[1]$time<";
     }, $cellStr);
     
-    $hex = dechex($row['botAsBits']);
+    $hex = dechex((int)($row['botAsBits'] ?? 0));
     $cellStr = preg_replace_callback("~(<td class='trk_botAsBits'>).*?<~",
                                      function($m) use ($hex) {
       return "$m[1]$hex<";
@@ -218,7 +272,7 @@ if(($_POST['page'] ?? null) === 'gettracker') {
   $lasttime = '';
   $params = [':site'=>$site];
 
-  if(empty($thedate)) {
+  if($thedate === '') {
     $dateCondition = "current_date()";
   } else {
     $lasttime = ", lasttime";
@@ -246,22 +300,46 @@ if(($_POST['page'] ?? null) === 'gettracker') {
   exit();
 }
 
-if(($_POST['page'] ?? null) === "fingerToGps") {
-  $S = new Database($_site);
-  $finger = $_POST['finger'];
-  $ip = $_POST['ip'];
-  $site = $_POST['site'];
+if(($_POST['page'] ?? null) === 'fingerToGps') {
+  $finger = $_POST['finger'] ?? '';
+  $ip = $_POST['ip'] ?? '';
+  $site = $_POST['site'] ?? '';
 
-  if($S->sql("select lat, lon from $S->masterdb.geo where finger=?
-              and site=? and ip=? order by lasttime",
-            [$finger, $site, $ip]))
-  {
+  if(!in_array($site, $allowedSites, true)) {
+    http_response_code(400);
+    exit("Invalid site");
+  }
+
+  if(!is_string($ip) || !filter_var($ip, FILTER_VALIDATE_IP)) {
+    http_response_code(400);
+    exit("Invalid IP address");
+  }
+
+  if(!is_string($finger) || $finger === '') {
+    http_response_code(400);
+    exit("Invalid fingerprint");
+  }
+
+  $S = new Database($_site);
+  $ar = [];
+
+  if($S->sql("select lat, lon from $S->masterdb.geo ".
+             "where finger=? and site=? and ip=? ".
+             "order by lasttime",
+             [$finger, $site, $ip])) {
     while([$lat, $lon] = $S->fetchrow('num')) {
       $ar[] = "$lat,$lon";
     }
+  }
+
+  if($ar) {
+    header('Content-Type: application/json');
     echo json_encode($ar);
     exit();
   }
-  echo "NOT FOUND";
-  exit();
+
+  exit("NOT FOUND");
 }
+
+http_response_code(400);
+exit("Unknown AJAX request");

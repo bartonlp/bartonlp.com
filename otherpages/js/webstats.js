@@ -549,7 +549,6 @@ async function gettracker() {
     const response = await webstatsPost({
       page: 'gettracker',
       site: thesite,
-      mask: typeof mask === 'undefined' ? '' : mask,
       thedate: thedate ?? ''
     });
 

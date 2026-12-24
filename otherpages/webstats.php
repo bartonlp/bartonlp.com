@@ -39,11 +39,12 @@ if($blp !== '8653') {
 // Check for $_GET['site'] 
 
 $allowedSites = [
+                 'bartonlp.com',
                  'bartonlp.org',
                  'bartonphillips.com',
                  'swam.us',
                  'bonnieburch.com',
-                 'bonnieburch.com/marathon',
+                 'bonnieburch.com/mitchell',
                  'bartonphillips.net',
                  'jt-lawnservice.com'
                 ];
